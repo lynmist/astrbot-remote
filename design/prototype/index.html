@@ -1,0 +1,723 @@
+<!doctype html>
+<html lang="zh-CN" data-ark-theme="endfield" data-ark-depth="complex">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light">
+<meta name="theme-color" content="#191919">
+<title>AstrBot 前线控制 · 多连接遥控器</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<div class="boot" id="boot" aria-hidden="true">
+  <span class="boot__mark">ASTRBOT</span>
+  <span class="boot__rule"></span>
+</div>
+
+<a class="skip" href="#main">跳到主内容</a>
+
+<div class="app" id="app">
+
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand__mark" aria-hidden="true"></span>
+      <span class="brand__name">ASTRBOT</span>
+      <span class="brand__sub">前线控制</span>
+    </div>
+    <div class="topbar__actions">
+      <button class="themebtn bell" id="bellBtn" type="button" data-act="open-notices" aria-label="通知">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9a6 6 0 1 1 12 0c0 4 1.5 5.5 1.5 5.5H4.5S6 13 6 9ZM10 18a2 2 0 0 0 4 0"/></svg>
+        <span class="bell__dot" id="bellDot" hidden></span>
+      </button>
+      <button class="themebtn" id="themeBtn" type="button" aria-label="切换深色模式" aria-pressed="false">
+        <svg class="i-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5Z"/></svg>
+        <svg class="i-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M19.1 4.9l-1.4 1.4M6.3 17.7l-1.4 1.4"/></svg>
+      </button>
+      <button class="connchip" id="connChip" aria-haspopup="dialog" aria-expanded="false" aria-controls="sheet">
+        <span class="led led--on" id="chipLed" aria-hidden="true"></span>
+        <span class="connchip__text">
+          <b id="chipCode">WF-01</b>
+          <i id="chipMeta">主控 · 38ms</i>
+        </span>
+        <svg class="caret" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <main id="main" class="main" tabindex="-1">
+
+    <!-- ============ LINKS ============ -->
+    <section class="view view--fill" data-view="links" aria-labelledby="h-links">
+      <div class="sec-head" data-index="01">
+        <p class="kicker"><span>CONNECTIONS</span></p>
+        <h1 id="h-links">连接</h1>
+        <p class="sec-sub">选择控制目标。所有实例并行轮询，切换不会断开后台连接。</p>
+        <span class="rule" aria-hidden="true"></span>
+      </div>
+
+      <div class="strip" role="group" aria-label="连接概览">
+        <div class="strip__cell"><b id="statOnline">02</b><span>在线</span></div>
+        <div class="strip__cell"><b id="statUpdate">01</b><span>待更新</span></div>
+        <div class="strip__cell"><b id="statTotal">03</b><span>总数</span></div>
+      </div>
+
+      <ul class="conns" id="connList" aria-label="AstrBot 实例列表"></ul>
+
+      <button class="btn btn--primary btn--wide" data-act="add-conn">
+        <span class="btn__plus" aria-hidden="true">+</span> 新建连接
+      </button>
+      <p class="foot-note">支持密码 + 两步验证，或 API Key；凭据加密保存在设备密钥库。</p>
+
+      <div class="events">
+        <p class="micro">RECENT / 最近事件</p>
+        <ul id="eventList"></ul>
+      </div>
+    </section>
+
+    <!-- ============ DECK ============ -->
+    <section class="view" data-view="deck" aria-labelledby="h-deck" hidden>
+      <div class="sec-head" data-index="02">
+        <p class="kicker"><span>CONTROL DECK</span></p>
+        <h1 id="h-deck">总览 <span class="tag tag--ghost" id="deckCode">WF-01</span></h1>
+        <p class="sec-sub" id="deckHost">154.36.164.182:6120</p>
+        <span class="rule" aria-hidden="true"></span>
+      </div>
+
+      <div class="hero">
+        <div class="hero__main">
+          <p class="micro">UPTIME / 运行时长</p>
+          <p class="hero__num" id="uptime">02:41:19</p>
+          <p class="micro" id="sessionLine">SESSIONS 42 · MESSAGES 1,284</p>
+        </div>
+        <div class="hero__side" aria-hidden="true">
+          <svg class="calib" viewBox="0 0 120 120">
+            <circle cx="60" cy="60" r="52" fill="none" stroke="currentColor" stroke-opacity=".28"/>
+            <circle cx="60" cy="60" r="38" fill="none" stroke="currentColor" stroke-opacity=".18" stroke-dasharray="2 5"/>
+            <path d="M60 4v14M60 102v14M4 60h14M102 60h14" stroke="currentColor" stroke-opacity=".45"/>
+            <path d="M60 60 92 38" stroke="var(--accent)" stroke-width="2"/>
+            <circle cx="60" cy="60" r="3.5" fill="currentColor"/>
+          </svg>
+        </div>
+      </div>
+
+      <p class="admin-note" id="deckAdminNote" hidden>运行统计与版本需要管理员会话 <button class="linkbtn" data-act="unlock-admin">建立</button></p>
+
+      <ul class="insts" id="instruments" aria-label="运行指标"></ul>
+
+      <div class="latency">
+        <div class="latency__head">
+          <p class="micro">LATENCY / 最近 10 次探活</p>
+          <p class="mono" id="latNow">38 ms</p>
+        </div>
+        <div class="spark" id="latBars" role="img" aria-label="最近十次延迟采样曲线"></div>
+      </div>
+
+      <div class="actions" role="group" aria-label="快捷操作">
+        <button class="act" data-act="check-updates">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v10m0 0 4-4m-4 4-4-4M4 18h16"/></svg>
+          <span>检查更新</span><i lang="en">UPDATE</i>
+        </button>
+        <button class="act" data-act="reload-plugins">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.6-5.9M20 4v4h-4"/></svg>
+          <span>重载插件</span><i lang="en">RELOAD</i>
+        </button>
+        <button class="act" data-act="open-log">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h7"/></svg>
+          <span>实时日志</span><i lang="en">LOG</i>
+        </button>
+        <button class="act" data-act="open-backups">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16v3H4zM6 10v9h12v-9M10 14h4"/></svg>
+          <span>备份</span><i lang="en">BACKUP</i>
+        </button>
+      </div>
+    </section>
+
+    <!-- ============ CHAT ============ -->
+    <section class="view view--chat" data-view="chat" aria-labelledby="h-chat" hidden>
+      <div class="sec-head sec-head--tight" data-index="03">
+        <p class="kicker"><span>CHATUI</span></p>
+        <h1 id="h-chat">聊天 <button class="tag tag--ghost" id="chatModel" type="button" data-act="pick-config">gpt-4o-mini</button></h1>
+      </div>
+
+      <div class="chatbar">
+        <button class="chatbar__session" data-act="pick-session">
+          <span class="micro">SESSION</span>
+          <b id="chatSession">#42 · 前端调试</b>
+        </button>
+        <span class="chatbar__meta" id="chatMeta">42 条 · ctx 38%</span>
+        <button class="chatbar__send" data-act="open-history" aria-label="会话历史">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7v5l3 2M4 5v5h5"/><path d="M20 12a8 8 0 1 1-3-6.2"/></svg>
+        </button>
+        <button class="chatbar__send" data-act="push-im" aria-label="把消息发到平台">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12 20 4l-4 16-4-6-8-2Z"/></svg>
+        </button>
+      </div>
+
+      <ol class="msgs" id="msgList" aria-live="polite"></ol>
+
+      <form class="composer" id="composer">
+        <div class="composer__quote" id="replyChip" hidden>
+          <b id="replyWho">回复</b>
+          <span class="replychip__text" id="replyText"></span>
+          <button type="button" class="attach-chip__x" data-act="reply-clear" aria-label="取消引用">×</button>
+        </div>
+        <div class="composer__file" id="attachChip" hidden>
+          <img class="attach-thumb" id="attachThumb" alt="" hidden>
+          <span class="file__ext" id="attachExt">FILE</span>
+          <span class="attach-chip__name" id="attachName">文件</span>
+          <span class="attach-chip__meta" id="attachMeta">上传中 0%</span>
+          <button type="button" class="attach-chip__x" data-act="attach-clear" aria-label="移除附件">×</button>
+          <span class="attach-chip__bar"><span id="attachFill"></span></span>
+        </div>
+        <div class="composer__row">
+          <button type="button" class="composer__attach" data-act="attach" aria-label="添加附件">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+          </button>
+          <textarea id="msgInput" rows="1" placeholder="发消息给 WF-01…" aria-label="消息内容"></textarea>
+          <button class="composer__send" type="submit" id="sendBtn" aria-label="发送" data-state="idle">
+            <svg class="i-send" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5m0 0-6 6m6-6 6 6"/></svg>
+            <svg class="i-stop" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10"/></svg>
+          </button>
+        </div>
+      </form>
+    </section>
+
+    <!-- ============ MANAGE HUB ============ -->
+    <section class="view" data-view="manage" aria-labelledby="h-manage" hidden>
+      <div class="sec-head" data-index="04">
+        <p class="kicker"><span>MANAGE</span></p>
+        <h1 id="h-manage">管理</h1>
+        <p class="sec-sub">按功能进入。每个页面只做一件事。</p>
+        <span class="rule" aria-hidden="true"></span>
+      </div>
+      <ul class="hub" id="hubList" aria-label="管理入口"></ul>
+    </section>
+
+    <!-- ============ ADAPTERS ============ -->
+    <section class="view" data-view="adapters" aria-labelledby="h-adapters" hidden>
+      <div class="subhead">
+        <button class="subhead__back" data-act="back-manage" aria-label="返回管理">‹</button>
+        <div class="subhead__main">
+          <p class="kicker">MANAGE / 01</p>
+          <h1 id="h-adapters">适配器</h1>
+        </div>
+      </div>
+
+      <div class="strip" role="group" aria-label="适配器概览">
+        <div class="strip__cell"><b id="adRun">02</b><span>运行中</span></div>
+        <div class="strip__cell"><b id="adOff">02</b><span>已停用</span></div>
+        <div class="strip__cell"><b id="adErr">00</b><span>异常</span></div>
+      </div>
+
+      <ul class="adapters" id="adapterList" aria-label="已接入的平台适配器"></ul>
+
+      <button class="btn btn--primary btn--wide" data-act="add-adapter">
+        <span class="btn__plus" aria-hidden="true">+</span> 接入适配器
+      </button>
+    </section>
+
+    <!-- ============ PROVIDERS ============ -->
+    <section class="view" data-view="providers" aria-labelledby="h-providers" hidden>
+      <div class="subhead">
+        <button class="subhead__back" data-act="back-manage" aria-label="返回管理">‹</button>
+        <div class="subhead__main">
+          <p class="kicker">MANAGE / 02</p>
+          <h1 id="h-providers">模型提供商</h1>
+        </div>
+      </div>
+
+      <div class="sechead-row">
+        <p class="micro">PROVIDER SOURCES</p>
+        <button class="linkbtn" data-act="source-new">新增</button>
+      </div>
+      <ul class="sources" id="sourceList" aria-label="提供源列表"></ul>
+
+      <div class="sechead-row">
+        <p class="micro">AGENT CONFIGS</p>
+        <button class="linkbtn" data-act="agent-new">新增</button>
+      </div>
+      <ul class="brows" id="agentList" aria-label="Agent 配置"></ul>
+
+      <div class="sechead-row">
+        <p class="micro">T2I TEMPLATES</p>
+        <button class="linkbtn" data-act="t2i-new">新增</button>
+      </div>
+      <ul class="brows" id="t2iList" aria-label="生图模板"></ul>
+    </section>
+
+    <!-- ============ PROVIDER NEW (templates) ============ -->
+    <section class="view" data-view="provider-new" aria-labelledby="h-provider-new" hidden>
+      <div class="subhead">
+        <button class="subhead__back" data-act="back-providers" aria-label="返回提供商">‹</button>
+        <div class="subhead__main">
+          <p class="kicker">PROVIDER / NEW</p>
+          <h1 id="h-provider-new">新建模型提供商</h1>
+        </div>
+      </div>
+      <div class="filters">
+        <div class="searchbox"><input id="providerTemplateQuery" placeholder="搜索模板…" autocomplete="off" aria-label="搜索模板"></div>
+      </div>
+      <p class="hint">从已有模板开始，选中后会自动填好名称、Base URL 和用途；也可以回到列表后手动新增。</p>
+      <ul class="brows" id="providerTemplateList" aria-live="polite"></ul>
+    </section>
+
+    <!-- ============ PROVIDER DETAIL ============ -->
+    <section class="view" data-view="provider-detail" aria-labelledby="h-provider" hidden>
+      <div class="subhead">
+        <button class="subhead__back" data-act="back-providers" aria-label="返回提供商">‹</button>
+        <div class="subhead__main">
+          <p class="kicker" id="providerKicker">PROVIDER</p>
+          <h1 id="h-provider">提供源</h1>
+        </div>
+        <button class="linkbtn" data-act="provider-delete" style="margin-left:auto">删除</button>
+      </div>
+
+      <div class="form">
+        <label class="field"><span>名称</span><input id="pvdName" autocomplete="off"></label>
+        <label class="field"><span>Base URL</span><input id="pvdBase" placeholder="https://api.example.com/v1" autocomplete="off"></label>
+        <label class="field"><span>API Key</span><input id="pvdKey" type="password" placeholder="sk-…" autocomplete="off"></label>
+        <label class="field"><span>类型</span>
+          <select id="pvdType">
+            <option value="chat">对话</option>
+            <option value="asr">语音转文字</option>
+            <option value="tts">文字转语音</option>
+            <option value="judge">判断</option>
+            <option value="embedding">嵌入</option>
+            <option value="rerank">重排序</option>
+          </select>
+        </label>
+        <div class="form__actions">
+          <button class="btn btn--ghost" data-act="provider-test">测试连接</button>
+          <button class="btn btn--primary" data-act="provider-save-config">保存配置</button>
+        </div>
+      </div>
+
+      <div class="sechead-row">
+        <p class="micro">MODELS</p>
+        <button class="linkbtn" data-act="provider-pull">拉取模型</button>
+      </div>
+      <ul class="provs" id="providerModels" aria-label="该提供源的模型"></ul>
+    </section>
+
+    <!-- ============ T2I TEMPLATE DETAIL ============ -->
+    <section class="view" data-view="t2i-detail" aria-labelledby="h-t2i" hidden>
+      <div class="subhead">
+        <button class="subhead__back" data-act="back-providers" aria-label="返回提供商">‹</button>
+        <div class="subhead__main">
+          <p class="kicker">T2I / TEMPLATE</p>
+          <h1 id="h-t2i">模板</h1>
+        </div>
+        <button class="linkbtn" data-act="t2i-set-active" style="margin-left:auto">设为当前</button>
+      </div>
+
+      <p class="hint" id="t2iMeta"></p>
+
+      <label class="field">
+        <span>HTML 内容</span>
+        <textarea id="t2iContent" class="code" rows="14" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+      </label>
+      <p class="hint">模板保存在服务器的 T2I 模板目录：GET /t2i/templates/{name} 取内容，PUT 保存；也可以导入本地 .html 文件。</p>
+
+      <div class="form__actions">
+        <button class="btn btn--ghost" data-act="t2i-import">导入本地 HTML</button>
+        <button class="btn btn--primary" data-act="t2i-save-content">保存</button>
+      </div>
+
+      <div class="sechead-row">
+        <p class="micro">DANGER</p>
+      </div>
+      <button class="btn btn--ghost btn--wide" data-act="t2i-reset">恢复默认模板</button>
+      <button class="btn btn--ghost btn--wide" data-act="t2i-delete">删除此模板</button>
+      <input type="file" id="t2iFile" accept=".html,.htm,text/html" hidden>
+    </section>
+
+    <!-- ============ MCP ============ -->
+    <section class="view" data-view="mcp" aria-labelledby="h-mcp" hidden>
+      <div class="subhead">
+        <button class="subhead__back" data-act="back-manage" aria-label="返回管理">‹</button>
+        <div class="subhead__main">
+          <p class="kicker">MANAGE / 05</p>
+          <h1 id="h-mcp">MCP 服务器</h1>
+        </div>
+      </div>
+      <ul class="mcps" id="mcpList" aria-label="MCP 服务器列表"></ul>
+      <button class="btn btn--ghost btn--wide" data-act="mcp-new">添加服务器</button>
+    </section>
+
+    <!-- ============ SKILLS ============ -->
+    <section class="view" data-view="skills" aria-labelledby="h-skills" hidden>
+      <div class="subhead">
+        <button class="subhead__back" data-act="back-manage" aria-label="返回管理">‹</button>
+        <div class="subhead__main">
+          <p class="kicker">MANAGE / 06</p>
+          <h1 id="h-skills">Skills</h1>
+        </div>
+      </div>
+      <ul class="skills" id="skillList" aria-label="Skills 列表"></ul>
+      <button class="btn btn--ghost btn--wide" data-act="skill-new">安装 Skill</button>
+    </section>
+
+    <!-- ============ PLUGINS ============ -->
+    <section class="view" data-view="plugins" aria-labelledby="h-plugins" hidden>
+      <div class="subhead">
+        <button class="subhead__back" data-act="back-manage" aria-label="返回管理">‹</button>
+        <div class="subhead__main">
+          <p class="kicker">MANAGE / 03</p>
+          <h1 id="h-plugins">插件</h1>
+        </div>
+      </div>
+
+      <div class="sechead-row">
+        <p class="micro">INSTALLED</p>
+        <button class="linkbtn" data-act="plugins-update-all">全部更新 <span id="pluginUpdateCount">0</span></button>
+      </div>
+      <ul class="plugins" id="pluginList" aria-label="插件列表"></ul>
+      <button class="btn btn--ghost btn--wide" data-act="open-market">浏览插件市场</button>
+      <button class="btn btn--ghost btn--wide sheet-extra" data-act="plugins-more">查看全部插件</button>
+      <button class="btn btn--ghost btn--wide" data-act="plugin-upload">从本地安装 ZIP</button>
+      <input type="file" id="pluginZip" accept=".zip,application/zip" hidden>
+
+      <div class="sechead-row">
+        <p class="micro">PLUGIN SOURCES</p>
+        <button class="linkbtn" data-act="plugin-source-new">新增</button>
+      </div>
+      <ul class="sources" id="pluginSourceList" aria-label="插件源"></ul>
+    </section>
+
+    <!-- ============ PLUGIN DOCS ============ -->
+    <section class="view" data-view="plugin-doc" aria-labelledby="h-plugin-doc" hidden>
+      <div class="subhead">
+        <button class="subhead__back" data-act="back-plugins" aria-label="返回插件">‹</button>
+        <div class="subhead__main">
+          <p class="kicker">PLUGIN / DOCS</p>
+          <h1 id="h-plugin-doc">插件文档</h1>
+        </div>
+      </div>
+      <p class="hint" id="pluginDocMeta"></p>
+
+      <div class="sechead-row">
+        <p class="micro">README</p>
+      </div>
+      <div class="md" id="pluginReadme"></div>
+
+      <div class="sechead-row">
+        <p class="micro">CHANGELOG</p>
+      </div>
+      <div class="md" id="pluginChangelog"></div>
+
+      <p class="hint" id="pluginDocSource"></p>
+    </section>
+
+    <!-- ============ PERSONAS ============ -->
+    <section class="view" data-view="personas" aria-labelledby="h-personas" hidden>
+      <div class="subhead">
+        <button class="subhead__back" data-act="back-manage" aria-label="返回管理">‹</button>
+        <div class="subhead__main">
+          <p class="kicker">MANAGE / 07</p>
+          <h1 id="h-personas">人格</h1>
+        </div>
+      </div>
+
+      <ul class="personas" id="personaList" aria-label="人格列表"></ul>
+      <button class="btn btn--ghost btn--wide" data-act="persona-new">新建人格</button>
+    </section>
+
+    <!-- ============ KNOWLEDGE BASES ============ -->
+    <section class="view" data-view="kb" aria-labelledby="h-kb" hidden>
+      <div class="subhead">
+        <button class="subhead__back" data-act="back-manage" aria-label="返回管理">‹</button>
+        <div class="subhead__main">
+          <p class="kicker">MANAGE / 08</p>
+          <h1 id="h-kb">知识库</h1>
+        </div>
+      </div>
+
+      <div class="locked" id="kbLocked" hidden></div>
+      <ul class="kbs" id="kbList" aria-label="知识库列表"></ul>
+      <button class="btn btn--ghost btn--wide" data-act="kb-new">新建知识库</button>
+    </section>
+
+    <!-- ============ TASKS ============ -->
+    <section class="view" data-view="tasks" aria-labelledby="h-tasks" hidden>
+      <div class="subhead">
+        <button class="subhead__back" data-act="back-manage" aria-label="返回管理">‹</button>
+        <div class="subhead__main">
+          <p class="kicker">MANAGE / 09</p>
+          <h1 id="h-tasks">定时任务</h1>
+        </div>
+      </div>
+
+      <div class="locked" id="tasksLocked" hidden></div>
+      <ul class="tasks" id="taskList" aria-label="定时任务列表"></ul>
+      <button class="btn btn--ghost btn--wide" data-act="task-new">新建定时任务</button>
+    </section>
+
+    <!-- ============ TASK EDIT ============ -->
+    <section class="view" data-view="task-edit" aria-labelledby="h-task-edit" hidden>
+      <div class="subhead">
+        <button class="subhead__back" data-act="back-tasks" aria-label="返回定时任务">‹</button>
+        <div class="subhead__main">
+          <p class="kicker">TASK / EDIT</p>
+          <h1 id="h-task-edit">编辑任务</h1>
+        </div>
+      </div>
+
+      <div class="form">
+        <label class="field"><span>名称</span><input id="taskName" autocomplete="off"></label>
+        <label class="field"><span>Cron 表达式</span><input id="taskCron" placeholder="0 18 * * 1" spellcheck="false" autocomplete="off"></label>
+        <label class="field"><span>时区</span>
+          <select id="taskTz">
+            <option value="Asia/Shanghai">Asia/Shanghai</option>
+            <option value="UTC">UTC</option>
+            <option value="Asia/Tokyo">Asia/Tokyo</option>
+          </select>
+        </label>
+        <label class="field"><span>会话 / UMO</span><input id="taskSession" placeholder="webchat:FriendMessage:ops" autocomplete="off"></label>
+        <label class="field"><span>人格</span><select id="taskPersona"></select></label>
+        <label class="field"><span>模型</span><select id="taskProvider"></select></label>
+        <label class="field"><span>备注</span><input id="taskNote" autocomplete="off"></label>
+        <div class="field field--inline">
+          <span>启用</span>
+          <button class="statebtn" role="switch" aria-checked="true" aria-label="启用任务" data-task-enabled></button>
+        </div>
+      </div>
+      <p class="hint" id="taskCronHint">cron 为 5 段：分 时 日 月 周；保存后由服务端调度。</p>
+
+      <div class="form__actions">
+        <button class="btn btn--ghost" data-act="back-tasks">取消</button>
+        <button class="btn btn--primary" data-act="task-save">保存</button>
+      </div>
+      <button class="btn btn--ghost btn--wide" data-act="task-delete">删除任务</button>
+    </section>
+
+    <!-- ============ UPDATES ============ -->
+    <section class="view" data-view="updates" aria-labelledby="h-updates" hidden>
+      <div class="subhead">
+        <button class="subhead__back" data-act="back-manage" aria-label="返回管理">‹</button>
+        <div class="subhead__main">
+          <p class="kicker">MANAGE / 10</p>
+          <h1 id="h-updates">更新</h1>
+        </div>
+      </div>
+      <p class="sec-sub" style="margin-top:-8px">下载与替换在服务器端执行，这里只触发和显示进度。</p>
+
+      <div class="locked" id="updatesLocked" hidden></div>
+
+      <div class="vercard">
+        <div class="vercard__col">
+          <p class="micro">已安装 / CORE</p>
+          <p class="vercard__v" id="verNow">4.30.3</p>
+        </div>
+        <div class="vercard__arrow" aria-hidden="true">→</div>
+        <div class="vercard__col">
+          <p class="micro">最新 / LATEST</p>
+          <p class="vercard__v vercard__v--new" id="verLatest">4.31.0</p>
+        </div>
+        <p class="vercard__note" id="verNote">dashboard 1.0.0 · 已同步</p>
+      </div>
+
+      <div class="tabs" role="tablist" aria-label="更新通道">
+        <button class="tab is-on" role="tab" aria-selected="true" data-channel="core">CORE</button>
+        <button class="tab" role="tab" aria-selected="false" data-channel="dashboard">DASHBOARD</button>
+      </div>
+
+      <p class="hint" id="updateHint">可选择比当前更新的版本；降级或同版本会被服务端拒绝。下面是历史版本与更新日志。</p>
+      <ul class="releases" id="releaseList" aria-label="历史版本"></ul>
+
+      <div class="updatebar" id="updateBar" hidden>
+        <div class="updatebar__head">
+          <span class="micro">APPLYING / <span id="taskId">7f3a91</span></span>
+          <span class="mono" id="taskPct">0%</span>
+        </div>
+        <div class="progress"><span id="progressFill"></span></div>
+        <p class="foot-note" id="taskStep">准备中…</p>
+      </div>
+
+      <button class="btn btn--primary btn--wide" data-act="apply-update" id="applyBtn">应用更新</button>
+      <p class="foot-note">失败会回滚到上一版本；更新期间机器人短暂离线。</p>
+    </section>
+
+  <!-- ============ BACKUPS ============ -->
+    <section class="view" data-view="backups" aria-labelledby="h-backups" hidden>
+      <div class="subhead">
+        <button class="subhead__back" data-act="back-manage" aria-label="返回管理">‹</button>
+        <div class="subhead__main">
+          <p class="kicker">MANAGE / 11</p>
+          <h1 id="h-backups">备份</h1>
+        </div>
+        <button class="linkbtn" data-act="backup-create" style="margin-left:auto">立即备份</button>
+      </div>
+      <div class="locked" id="backupLocked" hidden></div>
+      <div class="backup-progress" id="backupProgress" hidden>
+        <div class="progress"><span id="backupFill"></span></div>
+        <p class="hint" id="backupStep">准备中…</p>
+      </div>
+      <ul class="backuplist" id="backupList" aria-live="polite"></ul>
+      <p class="backups__note">自动备份每天 02:00 执行，保留最近 7 天；恢复会替换配置与数据并重启实例。</p>
+    </section>
+
+<!-- ============ CHAT HISTORY ============ -->
+    <section class="view" data-view="history" aria-labelledby="h-history" hidden>
+      <div class="subhead">
+        <button class="subhead__back" data-act="back-chat" aria-label="返回聊天">‹</button>
+        <div class="subhead__main">
+          <p class="kicker">CHAT / HISTORY</p>
+          <h1 id="h-history">会话历史</h1>
+        </div>
+      </div>
+      <div class="filters">
+        <div class="searchbox"><input id="historyQuery" placeholder="搜索会话、平台或关键词…" autocomplete="off" aria-label="搜索历史"></div>
+      </div>
+      <ul class="brows" id="historyList" aria-live="polite"></ul>
+    </section>
+
+    <!-- ============ BEHAVIOR (commands / tools) ============ -->
+    <section class="view" data-view="behavior" aria-labelledby="h-behavior" hidden>
+      <div class="subhead">
+        <button class="subhead__back" data-act="back-manage" aria-label="返回管理">‹</button>
+        <div class="subhead__main">
+          <p class="kicker">MANAGE / 04</p>
+          <h1 id="h-behavior">管理行为</h1>
+        </div>
+      </div>
+      <div class="locked" id="behaviorLocked" hidden></div>
+      <div class="chips" id="behaviorTabs" role="group" aria-label="行为类型">
+        <button class="chip is-on" data-behavior-tab="commands">指令</button>
+        <button class="chip" data-behavior-tab="tools">函数工具</button>
+      </div>
+      <div class="filters">
+        <div class="searchbox"><input id="behaviorQuery" placeholder="搜索名称或插件…" autocomplete="off" aria-label="搜索行为"></div>
+      </div>
+      <div class="chips" id="behaviorFilter" role="group" aria-label="状态筛选">
+        <button class="chip is-on" data-behavior-status="all">全部</button>
+        <button class="chip" data-behavior-status="on">已启用</button>
+        <button class="chip" data-behavior-status="off">已禁用</button>
+      </div>
+      <ul class="brows" id="behaviorList" aria-live="polite"></ul>
+    </section>
+
+</main>
+
+  <nav class="dock" aria-label="主导航">
+    <button class="dock__btn is-on" data-tab="links" aria-current="page">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 14.5 14.5 9.5M8 12l-2 2a3.5 3.5 0 0 0 5 5l2-2M16 12l2-2a3.5 3.5 0 0 0-5-5l-2 2"/></svg>
+      <span>连接</span><i lang="en">LINK</i>
+    </button>
+    <button class="dock__btn" data-tab="deck">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18a8 8 0 1 1 16 0M12 18l4-6"/><circle cx="12" cy="18" r="1.4"/></svg>
+      <span>总览</span><i lang="en">DECK</i>
+    </button>
+    <button class="dock__btn" data-tab="chat">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a7 7 0 0 1-7 7H8l-4 3v-7a7 7 0 0 1 7-7h2a7 7 0 0 1 7 4Z"/></svg>
+      <span>聊天</span><i lang="en">CHAT</i>
+    </button>
+    <button class="dock__btn" data-tab="manage">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>
+      <span>管理</span><i lang="en">MANAGE</i>
+    </button>
+  </nav>
+</div>
+
+<!-- ============ LIVE LOG OVERLAY ============ -->
+<section class="logsheet" id="logSheet" hidden aria-labelledby="logTitle">
+  <header class="logsheet__bar">
+    <button class="iconbtn" data-act="close-log" aria-label="关闭日志">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+    </button>
+    <div class="logsheet__title">
+      <p class="micro">LIVE LOG / <span id="logCode">WF-01</span></p>
+      <p id="logTitle">实时日志</p>
+    </div>
+    <button class="logbtn" data-act="toggle-live" aria-pressed="true">暂停</button>
+  </header>
+  <div class="locked" id="logLocked" hidden></div>
+  <div class="logfilters" role="group" aria-label="日志级别筛选">
+    <button class="chip is-on" data-level="all" aria-pressed="true">ALL</button>
+    <button class="chip" data-level="warn" aria-pressed="false">WARN</button>
+    <button class="chip" data-level="err" aria-pressed="false">ERR</button>
+  </div>
+  <ol class="loglines" id="logLines" aria-live="polite"></ol>
+  <footer class="logfoot">
+    <span id="logCount">0 条</span>
+    <span id="logState">LIVE · 自动滚动</span>
+  </footer>
+</section>
+
+<!-- ============ PLUGIN WEB VIEW ============ -->
+<section class="webview" id="webview" hidden aria-labelledby="webviewTitle">
+  <header class="webview__bar">
+    <button class="iconbtn iconbtn--ink" data-act="close-webview" aria-label="关闭插件页面">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+    </button>
+    <div class="webview__title">
+      <b id="webviewTitle">插件页面</b>
+      <span class="webview__url" id="webviewUrl">/api/v1/plugins/view</span>
+    </div>
+    <button class="iconbtn iconbtn--ink" data-act="reload-webview" aria-label="刷新页面">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.6-5.9M20 4v4h-4"/></svg>
+    </button>
+  </header>
+  <div class="webview__frame" id="webviewBody"></div>
+</section>
+
+<!-- ============ NOTIFICATIONS ============ -->
+<section class="notices" id="noticeSheet" hidden aria-labelledby="noticeTitle">
+  <header class="notices__bar">
+    <button class="iconbtn iconbtn--ink" data-act="close-notices" aria-label="关闭通知">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+    </button>
+    <div class="notices__title">
+      <p class="micro">NOTIFICATIONS</p>
+      <p><b id="noticeTitle">通知</b> <span id="noticeUnread">3 未读</span></p>
+    </div>
+    <button class="linkbtn notices__readall" data-act="read-all">全部已读</button>
+  </header>
+  <div class="notices__filters" role="group" aria-label="通知筛选">
+    <button class="chip chip--ink is-on" data-notice="all" aria-pressed="true">全部</button>
+    <button class="chip chip--ink" data-notice="alert" aria-pressed="false">告警</button>
+    <button class="chip chip--ink" data-notice="update" aria-pressed="false">更新</button>
+  </div>
+  <ul class="noticelist" id="noticeList" aria-live="polite"></ul>
+</section>
+
+<!-- ============ PLUGIN MARKET ============ -->
+<section class="market" id="marketSheet" hidden aria-labelledby="marketTitle">
+  <header class="market__bar">
+    <button class="iconbtn iconbtn--ink" data-act="close-market" aria-label="关闭市场">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+    </button>
+    <div class="market__title">
+      <p class="micro">MARKET</p>
+      <p><b id="marketTitle">插件市场</b> <span id="marketCount">5 个</span></p>
+    </div>
+  </header>
+  <div class="market__search">
+    <input id="marketQuery" placeholder="搜索插件名或功能…" autocomplete="off" aria-label="搜索插件">
+  </div>
+  <div class="chips" id="marketCats" role="group" aria-label="插件分类"></div>
+  <ul class="marketlist" id="marketList" aria-live="polite"></ul>
+</section>
+
+<div class="sheet-backdrop" id="sheetBackdrop" hidden></div>
+<aside class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle" hidden>
+  <div class="sheet__grip" aria-hidden="true"></div>
+  <header class="sheet__head">
+    <div>
+      <p class="micro" id="sheetKicker">DIALOG</p>
+      <h2 id="sheetTitle">标题</h2>
+    </div>
+    <button class="iconbtn" data-act="close-sheet" aria-label="关闭">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+    </button>
+  </header>
+  <div class="sheet__body" id="sheetBody"></div>
+  <footer class="sheet__foot" id="sheetFoot"></footer>
+</aside>
+
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

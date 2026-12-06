@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="zh-CN" data-ark-theme="endfield" data-ark-depth="minimal">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AstrBot 前线控制 · UI 规范</title>
+<link rel="stylesheet" href="styles.css">
+<style>
+  body{background:var(--paper);padding:28px 20px 60px}
+  .ds{max-width:760px;margin:0 auto}
+  .ds-head{margin-bottom:26px;padding-bottom:16px;border-bottom:1px solid var(--line)}
+  .ds-head h1{font-size:26px;font-weight:600;letter-spacing:-.01em}
+  .ds-head p{margin-top:6px;font-size:12px;color:var(--ink-3)}
+  .ds-sec{margin:0 0 30px}
+  .ds-sec > h2{font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--ink-3);margin-bottom:12px}
+  .ds-row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+  .ds-swatches{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+  .sw{border:1px solid var(--line);border-radius:2px;padding:8px}
+  .sw i{display:block;height:36px;margin-bottom:6px;border:1px solid var(--line)}
+  .sw b{display:block;font-family:var(--font-mono);font-size:9px;font-weight:400}
+  .sw small{font-family:var(--font-mono);font-size:8.5px;color:var(--ink-3)}
+  .ds-type p{margin:0 0 8px}
+  .ds-note{font-size:11px;line-height:1.6;color:var(--ink-3);max-width:56ch}
+  .ds-list{border-top:1px solid var(--line);max-width:390px}
+  .ds-frame{border:1px solid var(--line);border-radius:2px;padding:14px;max-width:390px}
+  .ds-kv{display:grid;grid-template-columns:120px 1fr;gap:6px 12px;font-size:11.5px;color:var(--ink-2)}
+  .ds-kv b{font-family:var(--font-mono);font-size:10px;font-weight:400;color:var(--ink-3)}
+  .ds-icons{display:flex;gap:18px;flex-wrap:wrap}
+  .ds-ic{display:flex;flex-direction:column;align-items:center;gap:6px;font-family:var(--font-mono);font-size:8.5px;color:var(--ink-3)}
+  .ds-ic .i{width:18px;height:18px}
+</style>
+</head>
+<body>
+<main class="ds">
+  <header class="ds-head">
+    <h1>AstrBot 前线控制 · UI 规范</h1>
+    <p>endfield / minimal · 390 × 844 · 组件唯一来源是 <code>styles.css</code>，新页面只能组合这里的组件。</p>
+  </header>
+
+  <section class="ds-sec">
+    <h2>01 / 颜色</h2>
+    <div class="ds-swatches">
+      <div class="sw"><i style="background:var(--ink)"></i><b>--ink</b><small>#16171a</small></div>
+      <div class="sw"><i style="background:var(--paper)"></i><b>--paper</b><small>#fbfbf9</small></div>
+      <div class="sw"><i style="background:var(--surface)"></i><b>--surface</b><small>#f4f4f1</small></div>
+      <div class="sw"><i style="background:var(--accent)"></i><b>--accent</b><small>#fffa00 · 只做状态</small></div>
+      <div class="sw"><i style="background:var(--state)"></i><b>--state</b><small>#12a36b · 只表示在线</small></div>
+      <div class="sw"><i style="background:var(--ink-3)"></i><b>--ink-3</b><small>次要文字</small></div>
+      <div class="sw"><i style="background:var(--line)"></i><b>--line</b><small>发丝线</small></div>
+      <div class="sw"><i style="background:var(--line-2)"></i><b>--line-2</b><small>强调线</small></div>
+    </div>
+  </section>
+
+  <section class="ds-sec">
+    <h2>02 / 字体层级</h2>
+    <div class="ds-type">
+      <p style="font-size:24px;font-weight:600;letter-spacing:-.015em">页面标题 24 / 600</p>
+      <p style="font-size:13.5px;font-weight:600">列表主标题 13.5 / 600</p>
+      <p style="font-size:12.5px">正文 12.5 / 400</p>
+      <p style="font-size:11px;color:var(--ink-3)">说明 11 / ink-3</p>
+      <p class="micro">MICRO LABEL 9.5 / .13em</p>
+      <p style="font-family:var(--font-mono);font-size:11px">MONO 数据 11 / tabular</p>
+    </div>
+  </section>
+
+  <section class="ds-sec">
+    <h2>03 / 按钮与链接</h2>
+    <div class="ds-row">
+      <button class="btn btn--primary">主操作</button>
+      <button class="btn btn--ghost">次操作</button>
+      <button class="linkbtn">链接按钮</button>
+      <button class="msg__act">文字动作</button>
+    </div>
+    <p class="ds-note" style="margin-top:10px">一屏最多一个主操作；主操作是页面里最亮的一块。文字动作用于「重新生成」「复制」这类低权重操作。</p>
+  </section>
+
+  <section class="ds-sec">
+    <h2>04 / 状态</h2>
+    <div class="ds-row">
+      <span class="led led--on"></span><span class="conn__status">在线</span>
+      <span class="led led--warn"></span><span class="conn__status">异常</span>
+      <span class="led led--off"></span><span class="conn__status">离线</span>
+      <span class="tag tag--signal">ACTIVE</span>
+      <span class="tag tag--ghost">ADMIN</span>
+      <span class="tag tag--ghost">LOCKED</span>
+    </div>
+    <div class="ds-row" style="margin-top:14px">
+      <button class="statebtn" role="switch" aria-checked="true" aria-label="开着"></button>
+      <button class="statebtn" role="switch" aria-checked="false" aria-label="关着"></button>
+      <div class="progress" style="width:160px"><span style="width:62%"></span></div>
+    </div>
+  </section>
+
+  <section class="ds-sec">
+    <h2>05 / 列表：管理入口行</h2>
+    <div class="ds-list">
+      <button class="hubrow" style="padding-left:0;padding-right:0">
+        <span class="hubrow__main"><span class="hubrow__name">适配器</span><span class="hubrow__detail">4 个 · 0 个异常</span></span>
+        <span class="hubrow__side"><span class="hubrow__num">01</span><span class="hubrow__chev">›</span></span>
+      </button>
+      <button class="hubrow" style="padding-left:0;padding-right:0">
+        <span class="hubrow__main"><span class="hubrow__name">知识库</span><span class="hubrow__detail">需要管理员会话</span></span>
+        <span class="hubrow__side"><span class="hubrow__lock">LOCKED</span><span class="hubrow__num">04</span><span class="hubrow__chev">›</span></span>
+      </button>
+    </div>
+    <p class="ds-note" style="margin-top:10px">顺序固定：适配器 → 插件 → 人格 → 知识库 → 文件 → 定时任务 → 更新 → 备份 → 日志。一行只进一个页面。</p>
+  </section>
+
+  <section class="ds-sec">
+    <h2>06 / 锁定态</h2>
+    <div class="ds-frame">
+      <div class="locked" style="margin:0">
+        <div class="locked__chip">ADMIN REQUIRED</div>
+        <p class="locked__title">更新需要管理员会话</p>
+        <p class="locked__detail">core / dashboard 更新走 system scope，开发者 API Key 无法调用。</p>
+        <button class="btn btn--primary">建立管理员会话</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="ds-sec">
+    <h2>07 / 聊天过程块</h2>
+    <div class="ds-frame">
+      <div class="msg__block is-open">
+        <button class="block__head"><span class="block__chev">›</span><span class="block__title">思考</span><span class="block__meta">2.4s</span></button>
+        <div class="block__body">先确认版本，再压缩成三条，控制长度。</div>
+      </div>
+      <div class="msg__block msg__block--tool">
+        <button class="block__head"><span class="block__chev">›</span><span class="block__title">knowledge_base.retrieve</span><span class="block__meta">完成 · 0.8s</span></button>
+        <div class="block__body" hidden><div class="tool-line"><b>arg</b> query="4.31.0"</div></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="ds-sec">
+    <h2>08 / 图标</h2>
+    <div class="ds-icons">
+      <span class="ds-ic"><svg class="i" viewBox="0 0 24 24"><path d="M9 3v5M15 3v5M6 8h12v4a6 6 0 0 1-12 0V8ZM12 18v3"/></svg>适配器</span>
+      <span class="ds-ic"><svg class="i" viewBox="0 0 24 24"><path d="M4 7h16v10H4zM8 7V5h8v2M9 12h6"/></svg>提供商</span>
+      <span class="ds-ic"><svg class="i" viewBox="0 0 24 24"><path d="M9 4h6v4h4v6h-4v6H9v-6H5V8h4z"/></svg>插件</span>
+      <span class="ds-ic"><svg class="i" viewBox="0 0 24 24"><path d="M4 7h8l2-2 2 2h4M4 12h16M4 17h8l2 2 2-2h4"/></svg>行为</span>
+      <span class="ds-ic"><svg class="i" viewBox="0 0 24 24"><path d="M12 3l2 5 5 .8-3.6 3.6.9 5.1L12 15l-4.3 2.5.9-5.1L5 8.8 10 8z"/></svg>Skills</span>
+      <span class="ds-ic"><svg class="i" viewBox="0 0 24 24"><path d="M5 5c0-1 3-2 7-2s7 1 7 2v14c0 1-3 2-7 2s-7-1-7-2zM5 5v14M12 7v10"/></svg>知识库</span>
+      <span class="ds-ic"><svg class="i" viewBox="0 0 24 24"><path d="M12 7v5l3 2M12 3a9 9 0 1 0 9 9"/></svg>任务</span>
+      <span class="ds-ic"><svg class="i" viewBox="0 0 24 24"><path d="M4 7c0-1 3.6-2 8-2s8 1 8 2v10c0 1-3.6 2-8 2s-8-1-8-2zM4 7v10M12 9v6M9 12h6"/></svg>备份</span>
+    </div>
+    <p class="ds-note" style="margin-top:10px">1.4px 线性图标，15px；只出现在管理入口和行内动作里，不用于正文，不填充。</p>
+  </section>
+
+  <section class="ds-sec">
+    <h2>09 / 布局规则</h2>
+    <div class="ds-kv">
+      <b>层级</b><span>最多两层：tab / 全屏子页或 sheet。禁止 tab 里再套 tab。</span>
+      <b>分页</b><span>管理页是一个平铺入口列表，顺序即优先级；子页只做一件事。</span>
+      <b>覆盖层</b><span>日志、备份、市场、通知是全屏 overlay，带返回；不叠加第二个 overlay。</span>
+      <b>主操作</b><span>每屏一个，黑底；其余用 ghost 或文字动作。</span>
+      <b>信号色</b><span>只用于 active / 当前采样 / 进度 / 未读；不用于大面积背景。</span>
+      <b>发丝线</b><span>分区只用 1px 线，不用卡片阴影和圆角。</span>
+      <b>数字</b><span>等宽 + tabular，右对齐。</span>
+    </div>
+  </section>
+</main>
+</body>
+</html>
