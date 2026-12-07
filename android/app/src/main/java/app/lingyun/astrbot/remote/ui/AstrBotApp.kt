@@ -42,10 +42,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import app.lingyun.astrbot.remote.ui.connections.ConnectionEditorScreen
+import app.lingyun.astrbot.remote.ui.connections.ConnectionsScreen
 
 private data class Dest(
     val route: String,
@@ -68,19 +72,19 @@ fun AstrBotApp(
     val nav = rememberNavController()
     val backStack by nav.currentBackStackEntryAsState()
     val current = backStack?.destination?.route
-    val isAbout = current == "about"
+    val isSubPage = current == "about" || current?.startsWith("connection") == true
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             AstrTopBar(
-                isAbout = isAbout,
+                showBack = isSubPage,
                 onBack = { nav.popBackStack() },
                 onAbout = { nav.navigate("about") },
             )
         },
         bottomBar = {
-            if (!isAbout) {
+            if (!isSubPage) {
                 AstrDock(
                     current = current,
                     onSelect = { route ->
@@ -101,8 +105,28 @@ fun AstrBotApp(
                 .padding(inner)
                 .fillMaxSize(),
         ) {
-            destinations.forEach { dest ->
+            destinations.filter { it.route != "links" }.forEach { dest ->
                 composable(dest.route) { PlaceholderScreen(dest.label) }
+            }
+            composable("links") {
+                ConnectionsScreen(
+                    onEdit = { id -> nav.navigate(if (id == null) "connection" else "connection?id=$id") },
+                )
+            }
+            composable(
+                route = "connection?id={id}",
+                arguments = listOf(
+                    navArgument("id") {
+                        type = NavType.StringType
+                        nullable = true
+                        defaultValue = null
+                    },
+                ),
+            ) { entry ->
+                ConnectionEditorScreen(
+                    profileId = entry.arguments?.getString("id"),
+                    onDone = { nav.popBackStack() },
+                )
             }
             composable("about") {
                 AboutScreen(
@@ -116,7 +140,7 @@ fun AstrBotApp(
 
 @Composable
 private fun AstrTopBar(
-    isAbout: Boolean,
+    showBack: Boolean,
     onBack: () -> Unit,
     onAbout: () -> Unit,
 ) {
@@ -134,7 +158,7 @@ private fun AstrTopBar(
                 .padding(horizontal = 20.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (isAbout) {
+            if (showBack) {
                 IconButton(onClick = onBack) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowBack,
@@ -158,7 +182,7 @@ private fun AstrTopBar(
                 )
             }
             Spacer(Modifier.weight(1f))
-            if (!isAbout) {
+            if (!showBack) {
                 IconButton(onClick = onAbout) {
                     Icon(
                         imageVector = Icons.Outlined.Settings,
