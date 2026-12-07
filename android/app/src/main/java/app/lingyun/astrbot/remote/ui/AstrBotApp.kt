@@ -50,6 +50,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import app.lingyun.astrbot.remote.ui.connections.ConnectionEditorScreen
 import app.lingyun.astrbot.remote.ui.connections.ConnectionsScreen
+import app.lingyun.astrbot.remote.ui.deck.DeckScreen
 
 private data class Dest(
     val route: String,
@@ -105,8 +106,15 @@ fun AstrBotApp(
                 .padding(inner)
                 .fillMaxSize(),
         ) {
-            destinations.filter { it.route != "links" }.forEach { dest ->
+            destinations.filter { it.route != "links" && it.route != "deck" }.forEach { dest ->
                 composable(dest.route) { PlaceholderScreen(dest.label) }
+            }
+            composable("deck") {
+                DeckScreen(
+                    onOpenConnections = {
+                        nav.navigate("links") { launchSingleTop = true }
+                    },
+                )
             }
             composable("links") {
                 ConnectionsScreen(

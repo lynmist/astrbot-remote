@@ -139,6 +139,41 @@ class AstrApiTest {
     }
 
     @Test
+    fun `system stats feed the deck without decoding the whole payload`() {
+        server.enqueue(
+            json(
+                """
+                {"status":"ok","message":null,"data":{
+                  "message_count":1234,
+                  "running":{"hours":12,"minutes":30,"seconds":5},
+                  "start_time":1765000000,
+                  "cpu_percent":3.4,
+                  "memory":{"process":128,"system":2048},
+                  "thread_count":27,
+                  "platform_count":2,
+                  "plugin_count":9,
+                  "system":{"uptime_seconds":45000,"cpu_percent":7.5,
+                    "memory":{"used":1024,"total":4096,"percent":25.0},
+                    "disk":{"used":10,"total":100,"percent":10.0}},
+                  "daily_usage":{"today":{"tokens":100,"messages":5,"active_sessions":2},
+                                 "yesterday":{"tokens":80,"messages":4,"active_sessions":1}}
+                }}
+                """.trimIndent(),
+            ),
+        )
+
+        val stats = runBlocking { api(AstrCredential.Session("jwt")).stats() }
+
+        assertEquals(45005L, stats.running.totalSeconds)
+        assertEquals(3.4, stats.cpuPercent, 0.001)
+        assertEquals(27, stats.threadCount)
+        assertEquals(128L, stats.memory.process)
+        assertEquals(25.0, stats.system?.memory?.percent ?: 0.0, 0.001)
+        assertEquals(100L, stats.dailyUsage?.today?.tokens)
+        assertEquals("/api/v1/stats", server.takeRequest().path)
+    }
+
+    @Test
     fun `plugin scope rejection keeps the scope for the locked screen`() {
         server.enqueue(json("""{"status":"error","message":"Insufficient API key scope"}""", code = 403))
 

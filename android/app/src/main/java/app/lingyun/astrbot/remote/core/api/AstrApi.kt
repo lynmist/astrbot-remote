@@ -29,9 +29,15 @@ class AstrApi(private val client: AstrClient) {
         scope = "system",
     )
 
-    /** 不需要凭据，用来测 RTT，不会因为 Key 无效而失败。 */
     suspend fun startTime(): Long = client.get(
         path = "api/v1/stats/start-time",
         serializer = StartTime.serializer(),
     ).startTime
+
+    /** 总览页要的那一大坨：CPU、内存、线程、消息数、在线适配器。 */
+    suspend fun stats(): SystemStats = client.get(
+        path = "api/v1/stats",
+        serializer = SystemStats.serializer(),
+        scope = "system",
+    )
 }

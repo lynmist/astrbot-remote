@@ -61,3 +61,68 @@ data class VersionInfo(
 data class StartTime(
     @SerialName("start_time") val startTime: Long = 0,
 )
+
+/** `GET /api/v1/stats`：system scope，只有管理员会话拿得到。 */
+@Serializable
+data class SystemStats(
+    @SerialName("message_count") val messageCount: Long = 0,
+    val running: Running = Running(),
+    @SerialName("start_time") val startTime: Long = 0,
+    @SerialName("cpu_percent") val cpuPercent: Double = 0.0,
+    val memory: ProcessMemory = ProcessMemory(),
+    @SerialName("thread_count") val threadCount: Int = 0,
+    @SerialName("platform_count") val platformCount: Int = 0,
+    @SerialName("plugin_count") val pluginCount: Int = 0,
+    val system: HostSystem? = null,
+    @SerialName("daily_usage") val dailyUsage: DailyUsage? = null,
+)
+
+@Serializable
+data class Running(
+    val hours: Int = 0,
+    val minutes: Int = 0,
+    val seconds: Int = 0,
+) {
+    val totalSeconds: Long get() = hours * 3600L + minutes * 60L + seconds
+}
+
+@Serializable
+data class ProcessMemory(
+    val process: Long = 0,
+    val system: Long = 0,
+)
+
+@Serializable
+data class HostSystem(
+    @SerialName("uptime_seconds") val uptimeSeconds: Long = 0,
+    @SerialName("cpu_percent") val cpuPercent: Double = 0.0,
+    val memory: HostMemory? = null,
+    val disk: DiskUsage? = null,
+)
+
+@Serializable
+data class HostMemory(
+    val used: Long = 0,
+    val total: Long = 0,
+    val percent: Double = 0.0,
+)
+
+@Serializable
+data class DiskUsage(
+    val used: Long = 0,
+    val total: Long = 0,
+    val percent: Double = 0.0,
+)
+
+@Serializable
+data class DailyUsage(
+    val today: Usage = Usage(),
+    val yesterday: Usage = Usage(),
+)
+
+@Serializable
+data class Usage(
+    val tokens: Long = 0,
+    val messages: Long = 0,
+    @SerialName("active_sessions") val activeSessions: Int = 0,
+)

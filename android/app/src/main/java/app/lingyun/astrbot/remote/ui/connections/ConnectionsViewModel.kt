@@ -135,7 +135,38 @@ class ConnectionsViewModel @Inject constructor(
         message.value = null
     }
 
-    private suspend fun probe(profile: Profile): ProbeResult = try {
+    private suspend fun probe(profile: Profile): ProbeResult {
+        val first = runProbe(profile)
+        if (!shouldRenew(profile, first)) return first
+        val renewed = runCatching { renewSession(profile) }.getOrNull() ?: return first
+        return runProbe(renewed)
+    }
+
+    /** Key 被吊销或 JWT 过期时，只要存过管理员密码就静默重登一次。 */
+    private fun shouldRenew(profile: Profile, result: ProbeResult): Boolean =
+        result.reachable && !result.authorized &&
+            !profile.adminUsername.isNullOrBlank() &&
+            !profile.adminPassword.isNullOrBlank()
+
+    private suspend fun renewSession(profile: Profile): Profile {
+        val client = AstrClient(
+            baseUrl = AstrBaseUrl.parse(profile.baseUrl),
+            credential = AstrCredential.None,
+            http = http,
+        )
+        val session = AuthApi(client).login(
+            username = profile.adminUsername!!,
+            password = profile.adminPassword!!,
+        )
+        val renewed = profile.copy(
+            jwt = session.token,
+            jwtExpiresAt = System.currentTimeMillis() + JWT_TTL_MS,
+        )
+        store.upsert(renewed)
+        return renewed
+    }
+
+    private suspend fun runProbe(profile: Profile): ProbeResult = try {
         val credential = when {
             profile.hasAdmin -> AstrCredential.Session(profile.jwt!!)
             profile.hasApiKey -> AstrCredential.ApiKey(profile.apiKey!!)
