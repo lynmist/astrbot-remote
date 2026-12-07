@@ -199,6 +199,7 @@ html[data-theme="dark"] .themebtn .i-moon{display:none}
 
 /* ---------- dock ---------- */
 
+.app.is-about .dock{display:none}
 .dock{
   display:grid;
   grid-template-columns:repeat(4,1fr);

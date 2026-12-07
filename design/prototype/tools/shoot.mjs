@@ -70,6 +70,8 @@ class CDP {
 const shots = [
   ['design-system', '', '', 'design-system.html'],
   ['links', 'view=links&shot=1'],
+  ['about', 'view=about&shot=1'],
+  ['about-dark', 'view=about&shot=1&theme=dark'],
   ['manage', 'view=manage&shot=1'],
   ['deck', 'view=deck&shot=1'],
   ['chat', 'view=chat&shot=1'],

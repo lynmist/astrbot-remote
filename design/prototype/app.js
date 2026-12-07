@@ -1356,6 +1356,7 @@ function renderAll() {
 
 function switchTab(tab) {
   state.tab = tab;
+  document.getElementById('app')?.classList.toggle('is-about', tab === 'about');
   $$('.view').forEach((v) => {
     const on = v.dataset.view === tab;
     v.hidden = !on;
@@ -2042,6 +2043,27 @@ function bind() {
     setTheme(next);
   });
 
+  document.addEventListener('click', (e) => {
+    const themeChip = e.target.closest('[data-app-theme]');
+    if (themeChip) {
+      const mode = themeChip.dataset.appTheme;
+      if (mode === 'system') {
+        try { localStorage.removeItem('astrbot-theme'); } catch { /* ignore */ }
+        setTheme(matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light', false);
+      } else {
+        setTheme(mode);
+      }
+      updateAppThemeChips();
+      return;
+    }
+    const appToggle = e.target.closest('[data-app-toggle]');
+    if (appToggle) {
+      const next = appToggle.getAttribute('aria-checked') !== 'true';
+      appToggle.setAttribute('aria-checked', String(next));
+      toast(`${appToggle.dataset.appToggle === 'notify' ? '通知' : '触感反馈'}已${next ? '开启' : '关闭'}`);
+    }
+  });
+
   $('#connList').addEventListener('click', (e) => {
     const edit = e.target.closest('[data-conn-edit]');
     if (edit) { sheetConnForm(edit.dataset.connEdit); return; }
@@ -2707,6 +2729,10 @@ function bind() {
       closeSheet(); renderMcp(); renderHub(); toast('MCP 服务器已添加');
     }
     if (act === 'open-history') switchTab('history');
+    if (act === 'open-about') { updateAppThemeChips(); switchTab('about'); }
+    if (act === 'back-settings') switchTab('links');
+    if (act === 'check-app-update') toast('已是最新 v0.1.0 · 2026-12-07');
+    if (act === 'app-releases') toast('打开 GitHub Releases');
     if (act === 'back-chat') switchTab('chat');
     if (act === 'plugin-source-new') sheetPluginSource(null);
     if (act === 'plugin-source-save') {
@@ -3047,6 +3073,13 @@ function setTheme(theme, persist = true) {
   }
 }
 
+function updateAppThemeChips() {
+  let stored = null;
+  try { stored = localStorage.getItem('astrbot-theme'); } catch { /* ignore */ }
+  const mode = stored || 'system';
+  $$('[data-app-theme]').forEach((b) => b.classList.toggle('is-on', b.dataset.appTheme === mode));
+}
+
 function initTheme() {
   const params = new URLSearchParams(location.search);
   const forced = params.get('theme');
@@ -3064,7 +3097,7 @@ function boot() {
   if (view === 'task-edit') renderTaskEdit();
   if (view === 'plugin-doc') renderPluginDoc();
   if (view === 'provider-new') renderProviderTemplates();
-  if (view && ['links', 'deck', 'chat', 'manage', 'adapters', 'providers', 'provider-new', 'provider-detail', 't2i-detail', 'behavior', 'mcp', 'skills', 'plugins', 'plugin-doc', 'personas', 'kb', 'files', 'tasks', 'task-edit', 'updates', 'backups', 'history'].includes(view)) switchTab(view);
+  if (view && ['links', 'deck', 'chat', 'manage', 'adapters', 'providers', 'provider-new', 'provider-detail', 't2i-detail', 'behavior', 'mcp', 'skills', 'plugins', 'plugin-doc', 'personas', 'kb', 'files', 'tasks', 'task-edit', 'updates', 'backups', 'history', 'about'].includes(view)) switchTab(view);
   if (params.get('notices') === '1') openNotices();
   if (params.get('backups') === '1') openBackups();
   if (params.get('market') === '1') openMarket();
