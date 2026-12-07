@@ -6,6 +6,7 @@ import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import okhttp3.Headers
 import okhttp3.HttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -28,14 +29,22 @@ class AstrClient(
         path: String,
         serializer: KSerializer<T>,
         scope: String? = null,
-    ): T = execute("GET", path, null, serializer, scope)
+    ): T = execute("GET", path, null, serializer, scope).data
 
     suspend fun <T> post(
         path: String,
         body: String?,
         serializer: KSerializer<T>,
         scope: String? = null,
-    ): T = execute("POST", path, body, serializer, scope)
+    ): T = execute("POST", path, body, serializer, scope).data
+
+    /** 登录要读 `Set-Cookie`，所以保留响应头。 */
+    suspend fun <T> postWithHeaders(
+        path: String,
+        body: String?,
+        serializer: KSerializer<T>,
+        scope: String? = null,
+    ): AstrResponse<T> = execute("POST", path, body, serializer, scope)
 
     private suspend fun <T> execute(
         method: String,
@@ -43,7 +52,7 @@ class AstrClient(
         body: String?,
         serializer: KSerializer<T>,
         scope: String?,
-    ): T = withContext(Dispatchers.IO) {
+    ): AstrResponse<T> = withContext(Dispatchers.IO) {
         val url = baseUrl.resolve(path.removePrefix("/"))
             ?: throw AstrException.InvalidBaseUrl("$baseUrl 无法拼出 $path")
 
@@ -53,6 +62,7 @@ class AstrClient(
             // Key 只是兜底重试；`X-API-Key` 才是明确的 key 通道。
             is AstrCredential.ApiKey -> builder.header("X-API-Key", credential.key)
             is AstrCredential.Session -> builder.header("Cookie", "$JWT_COOKIE=${credential.jwt}")
+            AstrCredential.None -> Unit
         }
         if (method == "GET") {
             builder.get()
@@ -96,7 +106,8 @@ class AstrClient(
                 throw AstrException.ApiError(envelope.message ?: "服务器拒绝了这次请求")
             }
 
-            envelope.data ?: throw AstrException.Decode(IllegalStateException("data 为空"))
+            val data = envelope.data ?: throw AstrException.Decode(IllegalStateException("data 为空"))
+            AstrResponse(data, it.headers)
         }
     }
 
@@ -123,3 +134,5 @@ class AstrClient(
             .build()
     }
 }
+
+data class AstrResponse<T>(val data: T, val headers: Headers)

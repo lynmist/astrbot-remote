@@ -10,4 +10,7 @@ sealed interface AstrCredential {
     data class ApiKey(val key: String) : AstrCredential
 
     data class Session(val jwt: String) : AstrCredential
+
+    /** 登录、setup-status 这类接口不能带旧凭据，否则会干扰服务端判断。 */
+    data object None : AstrCredential
 }

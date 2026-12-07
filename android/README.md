@@ -26,6 +26,10 @@ android/
       ui/theme/              endfield 令牌与字体
       core/net/              base URL、凭据、HTTP 出口、错误映射
       core/api/              端点与 DTO（plugins / bots / stats）
+      core/auth/             Keystore 加密、管理员登录
+      core/profile/          连接档案与 DataStore 持久化
+      core/conn/             连接探测与能力标记
+      di/                    Hilt 模块
     src/test/java/...        纯 JVM 单测（MockWebServer，不需要模拟器）
 ```
 
@@ -48,6 +52,9 @@ gradle :app:testDebugUnitTest
 
 - `core/net`：地址归一化（裸 IP 补 `http://`、保留反代子路径、剥掉多余的 `/api/v1`）、凭据头、HTTP 失败映射（401 / 403 / 5xx / 200 + `status:error` / 坏 JSON / 连接被拒），全部用 MockWebServer 起真 HTTP。
 - `core/api`：按 AstrBot 4.30.3 的真实返回结构校验 `plugins`（裸数组、`display_name`、`online_version`、失败插件的 `error`）、`bots/stats`、`stats/version`、`stats/start-time`。
+- `core/profile`：整份连接列表用 Keystore AES-GCM 加密后落盘，测试断言密文里搜不到 Key；坏密文降级成空列表而不是崩。
+- `core/auth`：登录拿 `token` 与 `astrbot_dashboard_jwt` cookie；密码错和需要 TOTP 都落到 401。
+- `core/conn`：探测顺序是 `stats/start-time`（不需要凭据，测 RTT）→ `bots/stats` → `plugins` → `stats/version`；Key 模式下 version 必然 403，于是 `system` 能力标 locked 而不是报错。
 - 用 `X-API-Key` 送 Key，不用 `Authorization: Bearer`：服务端见到 Bearer 会先当 JWT 解，失败才回退成 Key。
 - 未知字段由 `ignoreUnknownKeys` 吸收；结构对不上会落到 `AstrException.Decode`，不会静默变成空列表。
 
@@ -56,7 +63,7 @@ CI 在 assemble 之前先跑这段，失败时把测试报告作为 artifact 上
 ## 路线
 
 - M0 骨架 + CI 出包（完成）
-- M1 连接 / Key+JWT / 真实 `/plugins` 冒烟（网络层与契约测试已完成，待接凭据存储与连接页 UI）
+- M1 连接 / Key+JWT / 真实 `/plugins` 冒烟（网络、凭据存储、登录、探测已完成；剩连接页 UI 接线）
 - M2 总览、适配器、提供商
 - M3 插件、人格、MCP、Skills
 - M4 聊天（WS 流式、思考/工具、附件）
