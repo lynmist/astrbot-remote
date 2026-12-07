@@ -2,6 +2,7 @@ package app.lingyun.astrbot.remote.core.api
 
 import app.lingyun.astrbot.remote.core.net.AstrClient
 import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.JsonObject
 
 /**
  * M1 只接三个端点：
@@ -40,4 +41,25 @@ class AstrApi(private val client: AstrClient) {
         serializer = SystemStats.serializer(),
         scope = "system",
     )
+
+    suspend fun bots(): List<BotConfig> = client.get(
+        path = "api/v1/bots",
+        serializer = BotsPayload.serializer(),
+        scope = "bot",
+    ).bots
+
+    suspend fun botTypes(): List<BotType> = client.get(
+        path = "api/v1/bot-types",
+        serializer = BotTypesPayload.serializer(),
+        scope = "bot",
+    ).botTypes
+
+    suspend fun setBotEnabled(botId: String, enabled: Boolean) {
+        client.patch(
+            path = "api/v1/bots/$botId/enabled",
+            body = AstrClient.json.encodeToString(EnabledPatch.serializer(), EnabledPatch(enabled)),
+            serializer = JsonObject.serializer(),
+            scope = "bot",
+        )
+    }
 }

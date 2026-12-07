@@ -48,9 +48,11 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import app.lingyun.astrbot.remote.ui.adapters.AdaptersScreen
 import app.lingyun.astrbot.remote.ui.connections.ConnectionEditorScreen
 import app.lingyun.astrbot.remote.ui.connections.ConnectionsScreen
 import app.lingyun.astrbot.remote.ui.deck.DeckScreen
+import app.lingyun.astrbot.remote.ui.manage.ManageScreen
 
 private data class Dest(
     val route: String,
@@ -73,7 +75,9 @@ fun AstrBotApp(
     val nav = rememberNavController()
     val backStack by nav.currentBackStackEntryAsState()
     val current = backStack?.destination?.route
-    val isSubPage = current == "about" || current?.startsWith("connection") == true
+    val isSubPage = current == "about" ||
+        current == "adapters" ||
+        current?.startsWith("connection") == true
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -106,8 +110,18 @@ fun AstrBotApp(
                 .padding(inner)
                 .fillMaxSize(),
         ) {
-            destinations.filter { it.route != "links" && it.route != "deck" }.forEach { dest ->
-                composable(dest.route) { PlaceholderScreen(dest.label) }
+            destinations
+                .filter { it.route != "links" && it.route != "deck" && it.route != "manage" }
+                .forEach { dest -> composable(dest.route) { PlaceholderScreen(dest.label) } }
+            composable("manage") {
+                ManageScreen(onOpenAdapters = { nav.navigate("adapters") })
+            }
+            composable("adapters") {
+                AdaptersScreen(
+                    onOpenConnections = {
+                        nav.navigate("links") { launchSingleTop = true }
+                    },
+                )
             }
             composable("deck") {
                 DeckScreen(

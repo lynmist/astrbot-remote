@@ -3,8 +3,7 @@ package app.lingyun.astrbot.remote.core.api
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
-/** `GET /api/v1/plugins` 数组元素里 App 真正要用的字段；其余字段靠 ignoreUnknownKeys 丢掉。 */
-@Serializable
+/** `GET /api/v1/plugins` 数组元素里 App 真正要用的字段；其余字段靠 ignoreUnknownKeys 丢掉。 */@Serializable
 data class PluginSummary(
     val name: String = "",
     @SerialName("display_name") val displayName: String? = null,

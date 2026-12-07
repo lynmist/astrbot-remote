@@ -174,6 +174,53 @@ class AstrApiTest {
     }
 
     @Test
+    fun `bots list and toggle round trip through the bot scope`() {
+        server.enqueue(
+            json(
+                """
+                {"status":"ok","message":null,"data":{"bots":[
+                  {"id":"qq-main","type":"aiocqhttp","enable":true,"name":"主号"},
+                  {"id":"tg","type":"telegram","enable":false}
+                ]}}
+                """.trimIndent(),
+            ),
+        )
+        server.enqueue(
+            json(
+                """
+                {"status":"ok","message":null,"data":{"bot_types":[
+                  {"type":"aiocqhttp","id":"aiocqhttp","display_name":"QQ","description":"OneBot"},
+                  {"type":"telegram","id":"telegram","display_name":"Telegram","description":"Bot API"}
+                ]}}
+                """.trimIndent(),
+            ),
+        )
+        server.enqueue(json("""{"status":"ok","message":"更新平台配置成功~","data":{}}"""))
+
+        runBlocking {
+            val api = api()
+            val bots = api.bots()
+            val types = api.botTypes()
+
+            assertEquals(2, bots.size)
+            assertEquals("主号", bots[0].title)
+            assertTrue(bots[0].enable)
+            assertEquals("tg", bots[1].title)
+            assertFalse(bots[1].enable)
+            assertEquals("QQ", types.first { it.type == "aiocqhttp" }.title)
+
+            api.setBotEnabled("tg", true)
+        }
+
+        server.takeRequest()
+        server.takeRequest()
+        val patch = server.takeRequest()
+        assertEquals("PATCH", patch.method)
+        assertEquals("/api/v1/bots/tg/enabled", patch.path)
+        assertTrue(patch.body.readUtf8().contains("\"enabled\":true"))
+    }
+
+    @Test
     fun `plugin scope rejection keeps the scope for the locked screen`() {
         server.enqueue(json("""{"status":"error","message":"Insufficient API key scope"}""", code = 403))
 

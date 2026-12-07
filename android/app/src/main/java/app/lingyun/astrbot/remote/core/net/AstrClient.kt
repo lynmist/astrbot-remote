@@ -45,6 +45,12 @@ class AstrClient(
         serializer: KSerializer<T>,
         scope: String? = null,
     ): AstrResponse<T> = execute("POST", path, body, serializer, scope)
+    suspend fun <T> patch(
+        path: String,
+        body: String?,
+        serializer: KSerializer<T>,
+        scope: String? = null,
+    ): T = execute("PATCH", path, body, serializer, scope).data
 
     private suspend fun <T> execute(
         method: String,
@@ -64,10 +70,10 @@ class AstrClient(
             is AstrCredential.Session -> builder.header("Cookie", "$JWT_COOKIE=${credential.jwt}")
             AstrCredential.None -> Unit
         }
-        if (method == "GET") {
-            builder.get()
-        } else {
-            builder.post((body ?: "").toRequestBody(JSON_MEDIA))
+        when (method) {
+            "GET" -> builder.get()
+            "PATCH" -> builder.patch((body ?: "").toRequestBody(JSON_MEDIA))
+            else -> builder.post((body ?: "").toRequestBody(JSON_MEDIA))
         }
 
         val response = try {
