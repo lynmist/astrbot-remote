@@ -5,6 +5,7 @@ import app.lingyun.astrbot.remote.core.net.AstrClient
 import app.lingyun.astrbot.remote.core.net.AstrCredential
 import app.lingyun.astrbot.remote.core.net.AstrException
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonObject
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
@@ -290,6 +291,55 @@ class AstrApiTest {
         val body = patch.body.readUtf8()
         assertTrue(body.contains("\"provider_id\":\"s/m\""))
         assertTrue(body.contains("\"enabled\":false"))
+    }
+
+    @Test
+    fun `plugin config exposes the schema under metadata items`() {
+        server.enqueue(
+            json(
+                """
+                {"status":"ok","message":null,"data":{
+                  "plugin_name":"astrbot_plugin_showcase",
+                  "log_level":null,
+                  "metadata":{"astrbot_plugin_showcase":{
+                    "description":"showcase 配置","type":"object",
+                    "items":{
+                      "enabled":{"description":"启用插件","type":"bool","default":true},
+                      "log_level":{"description":"日志级别","type":"string",
+                        "options":["debug","info"],"labels":["调试","信息"],"default":"info"},
+                      "cooldown":{"description":"冷却","type":"int","slider":{"min":0,"max":60,"step":5},"default":5},
+                      "advanced":{"description":"高级","type":"object","collapsed":true,
+                        "items":{"strict":{"description":"严格","type":"bool","default":false}}}
+                    }}},
+                  "config":{"enabled":true,"log_level":"info","cooldown":5,"advanced":{"strict":false}}
+                }}
+                """.trimIndent(),
+            ),
+        )
+        server.enqueue(json("""{"status":"ok","message":"保存插件成功","data":{}}"""))
+
+        runBlocking {
+            val api = api()
+            val payload = api.pluginConfig("astrbot_plugin_showcase")
+            val schema = payload.schema()
+
+            assertEquals("astrbot_plugin_showcase", payload.pluginName)
+            assertTrue(schema != null && schema.containsKey("enabled"))
+            assertEquals("info", JsonTree.stringOf(payload.config?.get("log_level")))
+            assertFalse(
+                JsonTree.booleanOf(
+                    (payload.config?.get("advanced") as? JsonObject)?.get("strict"),
+                ),
+            )
+
+            api.savePluginConfig("astrbot_plugin_showcase", JsonObject(emptyMap()))
+        }
+
+        server.takeRequest() // GET /config
+        val put = server.takeRequest()
+        assertEquals("PUT", put.method)
+        assertEquals("/api/v1/plugins/astrbot_plugin_showcase/config", put.path)
+        assertTrue(put.body.readUtf8().contains("\"config\""))
     }
 
     @Test

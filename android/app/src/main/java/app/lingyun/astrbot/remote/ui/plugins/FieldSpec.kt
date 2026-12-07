@@ -1,0 +1,81 @@
+package app.lingyun.astrbot.remote.ui.plugins
+
+import app.lingyun.astrbot.remote.core.api.JsonTree
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+
+/**
+ * `_conf_schema.json` 里的一项。只收 App 能安全处理的键，其余原样留在 config 里不动。
+ * 约定见插件仓库 `astrbot_plugin_showcase/_conf_schema.json`。
+ */
+data class FieldSpec(
+    val key: String,
+    val type: String,
+    val title: String,
+    val hint: String?,
+    val secret: Boolean,
+    val invisible: Boolean,
+    val collapsed: Boolean,
+    val options: List<String>,
+    val labels: List<String>,
+    val condition: Map<String, JsonElement>,
+    val children: List<FieldSpec>,
+    val rangeHint: String?,
+    val unsupported: Boolean,
+) {
+    fun visibleIn(parent: JsonObject): Boolean =
+        condition.all { (key, expected) -> parent[key] == expected }
+
+    fun labelOf(index: Int): String =
+        labels.getOrNull(index) ?: options.getOrNull(index) ?: ""
+}
+
+object FieldSpecs {
+
+    private val unsupportedTypes = setOf("template_list", "file", "dict")
+
+    fun parse(schema: JsonObject): List<FieldSpec> {
+        val result = mutableListOf<FieldSpec>()
+        schema.forEach { (key, element) ->
+            val meta = element as? JsonObject ?: return@forEach
+            val type = JsonTree.stringOf(meta["type"])
+            if (type.isBlank()) return@forEach
+
+            val options = JsonTree.stringsOf(meta["options"])
+            val labels = JsonTree.stringsOf(meta["labels"])
+            val condition = (meta["condition"] as? JsonObject)?.toMap() ?: emptyMap()
+            val children = if (type == "object") {
+                (meta["items"] as? JsonObject)?.let { parse(it) } ?: emptyList()
+            } else {
+                emptyList()
+            }
+
+            result += FieldSpec(
+                key = key,
+                type = type,
+                title = JsonTree.stringOf(meta["description"]).ifBlank { key },
+                hint = JsonTree.stringOf(meta["hint"]).takeIf { it.isNotBlank() },
+                secret = JsonTree.booleanOf(meta["secret"]),
+                invisible = JsonTree.booleanOf(meta["invisible"]),
+                collapsed = JsonTree.booleanOf(meta["collapsed"]),
+                options = options,
+                labels = labels,
+                condition = condition,
+                children = children,
+                rangeHint = sliderHint(meta["slider"] as? JsonObject),
+                unsupported = type in unsupportedTypes,
+            )
+        }
+        return result
+    }
+
+    private fun sliderHint(slider: JsonObject?): String? {
+        if (slider == null) return null
+        val min = JsonTree.stringOf(slider["min"])
+        val max = JsonTree.stringOf(slider["max"])
+        val step = JsonTree.stringOf(slider["step"])
+        if (min.isBlank() && max.isBlank()) return null
+        val range = listOf(min, max).filter { it.isNotBlank() }.joinToString(" – ")
+        return if (step.isNotBlank()) "$range，步长 $step" else range
+    }
+}

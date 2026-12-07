@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.sp
 fun ManageScreen(
     onOpenAdapters: () -> Unit,
     onOpenProviders: () -> Unit,
+    onOpenPlugins: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
 
@@ -57,6 +58,8 @@ fun ManageScreen(
         ManageRow(index = "01", title = "适配器", subtitle = "平台接入、启停与异常", onClick = onOpenAdapters)
         HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.45f))
         ManageRow(index = "02", title = "模型提供商", subtitle = "来源、Key、测试与拉取模型", onClick = onOpenProviders)
+        HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.45f))
+        ManageRow(index = "03", title = "插件", subtitle = "启停、配置与更新", onClick = onOpenPlugins)
         HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.45f))
 
         Spacer(Modifier.height(20.dp))

@@ -147,4 +147,32 @@ class AstrApi(private val client: AstrClient) {
         serializer = SourceModelsPayload.serializer(),
         scope = "provider",
     ).models
+
+    suspend fun pluginConfig(pluginId: String): PluginConfigPayload = client.get(
+        path = "api/v1/plugins/$pluginId/config",
+        serializer = PluginConfigPayload.serializer(),
+        scope = "plugin",
+    )
+
+    /** 必须回传整份 config：服务端只校验通过 schema 的键，漏掉的不会补默认值。 */
+    suspend fun savePluginConfig(pluginId: String, config: JsonObject) {
+        client.put(
+            path = "api/v1/plugins/$pluginId/config",
+            body = AstrClient.json.encodeToString(
+                JsonObject.serializer(),
+                buildJsonObject { put("config", config) },
+            ),
+            serializer = JsonObject.serializer(),
+            scope = "plugin",
+        )
+    }
+
+    suspend fun setPluginEnabled(pluginId: String, enabled: Boolean) {
+        client.patch(
+            path = "api/v1/plugins/$pluginId/enabled",
+            body = AstrClient.json.encodeToString(EnabledPatch.serializer(), EnabledPatch(enabled)),
+            serializer = JsonObject.serializer(),
+            scope = "plugin",
+        )
+    }
 }

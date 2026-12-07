@@ -54,6 +54,8 @@ import app.lingyun.astrbot.remote.ui.connections.ConnectionEditorScreen
 import app.lingyun.astrbot.remote.ui.connections.ConnectionsScreen
 import app.lingyun.astrbot.remote.ui.deck.DeckScreen
 import app.lingyun.astrbot.remote.ui.manage.ManageScreen
+import app.lingyun.astrbot.remote.ui.plugins.PluginConfigScreen
+import app.lingyun.astrbot.remote.ui.plugins.PluginsScreen
 import app.lingyun.astrbot.remote.ui.providers.ProviderDetailScreen
 import app.lingyun.astrbot.remote.ui.providers.ProvidersScreen
 
@@ -80,6 +82,7 @@ fun AstrBotApp(
     val current = backStack?.destination?.route
     val isSubPage = current == "about" ||
         current?.startsWith("adapter") == true ||
+        current?.startsWith("plugin") == true ||
         current?.startsWith("provider") == true ||
         current?.startsWith("connection") == true
 
@@ -121,7 +124,23 @@ fun AstrBotApp(
                 ManageScreen(
                     onOpenAdapters = { nav.navigate("adapters") },
                     onOpenProviders = { nav.navigate("providers") },
+                    onOpenPlugins = { nav.navigate("plugins") },
                 )
+            }
+            composable("plugins") {
+                PluginsScreen(onOpenPlugin = { id -> nav.navigate("plugin?pluginId=$id") })
+            }
+            composable(
+                route = "plugin?pluginId={pluginId}",
+                arguments = listOf(
+                    navArgument("pluginId") {
+                        type = NavType.StringType
+                        nullable = true
+                        defaultValue = ""
+                    },
+                ),
+            ) { entry ->
+                PluginConfigScreen(pluginId = entry.arguments?.getString("pluginId").orEmpty())
             }
             composable("providers") {
                 ProvidersScreen(onOpenSource = { id -> nav.navigate("provider?sourceId=$id") })
