@@ -221,3 +221,8 @@ design/prototype/
 - 聊天附件：选文件后走分块上传（`files/upload/{init,chunk,complete}`），composer 状态机 `附件上传中 → 就绪 → 已发送`；发送时把 attachment_id 放进消息体，气泡用本地文件元数据先渲染，不等服务端回包。
 - 插件页面：`WebView` 直接加载 `/api/v1/plugins/view?plugin_id=&page_name=` 的入口 HTML；子资源由入口 HTML 里的页面级 asset token 鉴权（7 天、按插件+页面收敛），不要手工给每个子请求拼 token。无法注入自定义 header 时，用 `loadDataWithBaseURL` 或后端代理。
 - 轮询与保活：前台服务挂 4s 健康检查；WS 只在日志/聊天页开启。
+
+## 许可
+
+GNU Affero General Public License v3.0（AGPL-3.0-only），全文见仓库根目录 `LICENSE`。原型与 App 同一协议；按 AGPL 第 13 条，分发或通过网络提供服务时要提供对应源码。
+

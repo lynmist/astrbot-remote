@@ -154,8 +154,8 @@ fun AboutScreen(
 
         item { SectionLabel("其他") }
         item {
-            ActionRow("开源许可", "Apache-2.0") {
-                uri.openUri("$REPO_URL")
+            ActionRow("开源许可", "AGPL-3.0") {
+                uri.openUri("$REPO_URL/blob/main/LICENSE")
             }
         }
         item {

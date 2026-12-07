@@ -43,3 +43,12 @@ CI 在 `.github/workflows/android.yml`，push 产出 debug APK artifact。
 - M4 聊天（WS 流式、思考/工具、附件）
 - M5 系统页（更新/备份/日志/任务/知识库/管理行为）
 - M6 插件 WebView、通知、签名发布
+
+## 许可
+
+本仓库（含 App 与设计原型）以 **GNU Affero General Public License v3.0** 发布，全文见仓库根目录 `LICENSE`。
+
+- SPDX：`AGPL-3.0-only`
+- 允许自用、修改、分发（含商用），前提是保留版权声明、以同一协议开放衍生作品源码，并且**通过网络提供服务时也要向使用者提供源码**（AGPL 第 13 条，因此 App 内「关于 → 开源许可」必须能拿到对应源码）。
+- 非官方客户端：AstrBot 本体是独立项目，按自己的协议发布；本 App 与它没有隶属关系。
+
