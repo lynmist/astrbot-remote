@@ -403,6 +403,52 @@ class AstrApiTest {
     }
 
     @Test
+    fun `market registry follows the published json spec`() {
+        val raw = AstrClient.json.parseToJsonElement(
+            """
+            {
+              "${'$'}meta": {
+                "schema_version": 1,
+                "name": "Test Market",
+                "categories": [
+                  {"id": "utility", "display_name": "实用工具"}
+                ]
+              },
+              "owner/astrbot_plugin_foo": {
+                "author": "owner",
+                "name": "astrbot_plugin_foo",
+                "version": "1.0.0",
+                "repo": "https://github.com/owner/astrbot_plugin_foo",
+                "desc": "Plugin description",
+                "display_name": "Foo",
+                "category": "utility",
+                "stars": 12
+              },
+              "astrbot_plugin_bar": {
+                "author": "someone",
+                "version": "2.0.0",
+                "repo": "https://github.com/someone/astrbot_plugin_bar",
+                "desc": "Legacy key"
+              }
+            }
+            """.trimIndent(),
+        )
+
+        val registry = MarketParser.parse(raw)
+
+        assertEquals(2, registry.plugins.size)
+        assertEquals("utility", registry.meta.categories[0].id)
+        val foo = registry.plugins.first { it.name == "astrbot_plugin_foo" }
+        assertEquals("owner/astrbot_plugin_foo", foo.pluginId)
+        assertEquals("Foo", foo.title)
+        assertEquals(12, foo.stars)
+        val legacy = registry.plugins.first { it.name == "astrbot_plugin_bar" }
+        assertEquals("someone/astrbot_plugin_bar", legacy.pluginId)
+        assertTrue(foo.matches("foo"))
+        assertFalse(foo.matches("zzz"))
+    }
+
+    @Test
     fun `plugin scope rejection keeps the scope for the locked screen`() {
         server.enqueue(json("""{"status":"error","message":"Insufficient API key scope"}""", code = 403))
 

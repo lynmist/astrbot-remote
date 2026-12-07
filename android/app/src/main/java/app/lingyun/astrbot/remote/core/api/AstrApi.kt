@@ -272,4 +272,26 @@ class AstrApi(private val client: AstrClient) {
         serializer = JsonElement.serializer(),
         scope = "mcp",
     )
+
+    /** 市场接口直接返回 registry 原始 JSON，筛选只能客户端自己做。 */
+    suspend fun marketRaw(): JsonElement = client.get(
+        path = "api/v1/plugins/market",
+        serializer = JsonElement.serializer(),
+        scope = "plugin",
+    )
+
+    suspend fun installFromMarket(plugin: MarketPlugin, registryUrl: String? = null) {
+        val body = buildJsonObject {
+            put("url", JsonPrimitive(plugin.repo.orEmpty()))
+            put("market_plugin_id", JsonPrimitive(plugin.pluginId))
+            if (!registryUrl.isNullOrBlank()) put("registry_url", JsonPrimitive(registryUrl))
+            if (!plugin.downloadUrl.isNullOrBlank()) put("download_url", JsonPrimitive(plugin.downloadUrl))
+        }
+        client.post(
+            path = "api/v1/plugins/install/git",
+            body = AstrClient.json.encodeToString(JsonObject.serializer(), body),
+            serializer = JsonObject.serializer(),
+            scope = "plugin",
+        )
+    }
 }

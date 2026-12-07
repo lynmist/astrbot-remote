@@ -29,6 +29,7 @@ fun ManageScreen(
     onOpenPersonas: () -> Unit,
     onOpenSkills: () -> Unit,
     onOpenMcp: () -> Unit,
+    onOpenMarket: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
 
@@ -72,6 +73,8 @@ fun ManageScreen(
         ManageRow(index = "06", title = "Skills", subtitle = "已安装的 Skill 与状态", onClick = onOpenSkills)
         HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.45f))
         ManageRow(index = "07", title = "MCP", subtitle = "MCP 服务器与传输方式", onClick = onOpenMcp)
+        HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.45f))
+        ManageRow(index = "08", title = "插件市场", subtitle = "从 registry 搜索并安装", onClick = onOpenMarket)
         HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.45f))
 
         Spacer(Modifier.height(20.dp))

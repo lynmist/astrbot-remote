@@ -54,6 +54,7 @@ import app.lingyun.astrbot.remote.ui.connections.ConnectionEditorScreen
 import app.lingyun.astrbot.remote.ui.connections.ConnectionsScreen
 import app.lingyun.astrbot.remote.ui.deck.DeckScreen
 import app.lingyun.astrbot.remote.ui.manage.ManageScreen
+import app.lingyun.astrbot.remote.ui.market.MarketScreen
 import app.lingyun.astrbot.remote.ui.mcp.McpScreen
 import app.lingyun.astrbot.remote.ui.personas.PersonasScreen
 import app.lingyun.astrbot.remote.ui.plugins.PluginConfigScreen
@@ -93,6 +94,7 @@ fun AstrBotApp(
         current?.startsWith("persona") == true ||
         current?.startsWith("skill") == true ||
         current == "mcp" ||
+        current == "market" ||
         current?.startsWith("connection") == true
 
     Scaffold(
@@ -138,12 +140,14 @@ fun AstrBotApp(
                     onOpenPersonas = { nav.navigate("personas") },
                     onOpenSkills = { nav.navigate("skills") },
                     onOpenMcp = { nav.navigate("mcp") },
+                    onOpenMarket = { nav.navigate("market") },
                 )
             }
             composable("plugin-sources") { PluginSourcesScreen() }
             composable("personas") { PersonasScreen() }
             composable("skills") { SkillsScreen() }
             composable("mcp") { McpScreen() }
+            composable("market") { MarketScreen() }
             composable("plugins") {
                 PluginsScreen(onOpenPlugin = { id -> nav.navigate("plugin?pluginId=$id") })
             }
