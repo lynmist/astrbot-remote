@@ -28,6 +28,7 @@ fun ManageScreen(
     onOpenPluginSources: () -> Unit,
     onOpenPersonas: () -> Unit,
     onOpenSkills: () -> Unit,
+    onOpenMcp: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
 
@@ -69,6 +70,8 @@ fun ManageScreen(
         ManageRow(index = "05", title = "人格", subtitle = "提示词与默认人格", onClick = onOpenPersonas)
         HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.45f))
         ManageRow(index = "06", title = "Skills", subtitle = "已安装的 Skill 与状态", onClick = onOpenSkills)
+        HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.45f))
+        ManageRow(index = "07", title = "MCP", subtitle = "MCP 服务器与传输方式", onClick = onOpenMcp)
         HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.45f))
 
         Spacer(Modifier.height(20.dp))

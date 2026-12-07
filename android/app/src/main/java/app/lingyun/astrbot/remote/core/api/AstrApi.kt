@@ -265,4 +265,11 @@ class AstrApi(private val client: AstrClient) {
         serializer = JsonElement.serializer(),
         scope = "skill",
     )
+
+    /** MCP 挂在 tools.py 下，返回结构同样按原始 JSON 取。 */
+    suspend fun mcpServersRaw(): JsonElement = client.get(
+        path = "api/v1/mcp/servers",
+        serializer = JsonElement.serializer(),
+        scope = "mcp",
+    )
 }
