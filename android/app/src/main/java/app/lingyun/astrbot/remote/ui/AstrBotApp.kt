@@ -20,12 +20,15 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.Link
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -35,6 +38,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -57,24 +61,37 @@ private val destinations = listOf(
 )
 
 @Composable
-fun AstrBotApp() {
+fun AstrBotApp(
+    themeMode: String,
+    onThemeModeChange: (String) -> Unit,
+) {
     val nav = rememberNavController()
     val backStack by nav.currentBackStackEntryAsState()
     val current = backStack?.destination?.route
+    val isAbout = current == "about"
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
-        bottomBar = {
-            AstrDock(
-                current = current,
-                onSelect = { route ->
-                    nav.navigate(route) {
-                        popUpTo(nav.graph.findStartDestination().id) { saveState = true }
-                        launchSingleTop = true
-                        restoreState = true
-                    }
-                },
+        topBar = {
+            AstrTopBar(
+                isAbout = isAbout,
+                onBack = { nav.popBackStack() },
+                onAbout = { nav.navigate("about") },
             )
+        },
+        bottomBar = {
+            if (!isAbout) {
+                AstrDock(
+                    current = current,
+                    onSelect = { route ->
+                        nav.navigate(route) {
+                            popUpTo(nav.graph.findStartDestination().id) { saveState = true }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    },
+                )
+            }
         },
     ) { inner ->
         NavHost(
@@ -82,12 +99,79 @@ fun AstrBotApp() {
             startDestination = "links",
             modifier = Modifier
                 .padding(inner)
-                .statusBarsPadding(),
+                .fillMaxSize(),
         ) {
             destinations.forEach { dest ->
                 composable(dest.route) { PlaceholderScreen(dest.label) }
             }
+            composable("about") {
+                AboutScreen(
+                    themeMode = themeMode,
+                    onThemeModeChange = onThemeModeChange,
+                )
+            }
         }
+    }
+}
+
+@Composable
+private fun AstrTopBar(
+    isAbout: Boolean,
+    onBack: () -> Unit,
+    onAbout: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(colors.background)
+            .statusBarsPadding(),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(54.dp)
+                .padding(horizontal = 20.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (isAbout) {
+                IconButton(onClick = onBack) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "返回",
+                        tint = colors.onBackground,
+                    )
+                }
+            } else {
+                Box(
+                    modifier = Modifier
+                        .size(10.dp)
+                        .background(colors.onBackground),
+                )
+                Spacer(Modifier.width(9.dp))
+                Text(
+                    text = "ASTRBOT",
+                    color = colors.onBackground,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 1.4.sp,
+                )
+            }
+            Spacer(Modifier.weight(1f))
+            if (!isAbout) {
+                IconButton(onClick = onAbout) {
+                    Icon(
+                        imageVector = Icons.Outlined.Settings,
+                        contentDescription = "关于与设置",
+                        tint = colors.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+        HorizontalDivider(
+            thickness = 1.dp,
+            color = colors.outline.copy(alpha = 0.45f),
+        )
     }
 }
 
