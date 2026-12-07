@@ -71,6 +71,9 @@ fun AboutScreen(
             checking = false
             if (release == null) {
                 status = "检查失败，请检查网络后重试"
+            } else if (release.version.isEmpty()) {
+                latest = null
+                status = "GitHub 上还没有发布 Release，发布后这里会提示新版本"
             } else {
                 latest = release
                 status = if (isNewer(release.version, BuildConfig.VERSION_NAME)) {
@@ -344,6 +347,7 @@ private suspend fun fetchLatestRelease(): LatestRelease? = withContext(Dispatche
         connection.connectTimeout = 8000
         connection.readTimeout = 8000
         try {
+            if (connection.responseCode == 404) return@runCatching LatestRelease("", "")
             if (connection.responseCode !in 200..299) return@runCatching null
             val body = connection.inputStream.bufferedReader().use { it.readText() }
             val tag = Regex("\"tag_name\"\\s*:\\s*\"([^\"]+)\"")
