@@ -43,6 +43,7 @@ import java.net.URL
 
 private const val REPO_URL = "https://github.com/lynmist/astrbot-remote"
 private const val RELEASE_API = "https://api.github.com/repos/lynmist/astrbot-remote/releases/latest"
+private const val BUILD_DATE = "2026-12-07"
 
 private data class LatestRelease(val version: String, val publishedAt: String)
 
@@ -104,7 +105,7 @@ fun AboutScreen(
 
         item { SectionLabel("版本") }
         item { InfoRow("当前版本", "v${BuildConfig.VERSION_NAME}") }
-        item { InfoRow("构建日期", BuildConfig.BUILD_DATE) }
+        item { InfoRow("构建日期", BUILD_DATE) }
         latest?.let { item { InfoRow("最新版本", "v${it.version} · ${it.publishedAt}") } }
         item {
             ActionRow(
