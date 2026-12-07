@@ -18,3 +18,9 @@ data class PluginConfigPayload(
     fun schema(): JsonObject? =
         ((metadata?.get(pluginName) as? JsonObject)?.get("items")) as? JsonObject
 }
+
+/** `GET /plugins/{id}/readme` 与 `/changelog` 都是 `{content: string|null}`，没有返回时就报错。 */
+@Serializable
+data class PluginDocPayload(
+    val content: String? = null,
+)

@@ -175,4 +175,35 @@ class AstrApi(private val client: AstrClient) {
             scope = "plugin",
         )
     }
+
+    suspend fun pluginReadme(pluginId: String): String? = client.get(
+        path = "api/v1/plugins/$pluginId/readme",
+        serializer = PluginDocPayload.serializer(),
+        scope = "plugin",
+    ).content
+
+    suspend fun pluginChangelog(pluginId: String): String? = client.get(
+        path = "api/v1/plugins/$pluginId/changelog",
+        serializer = PluginDocPayload.serializer(),
+        scope = "plugin",
+    ).content
+
+    /** 更新只接受 download_url / proxy，没有 reinstall 开关；返回体只有 message。 */
+    suspend fun updatePlugin(pluginId: String) {
+        client.post(
+            path = "api/v1/plugins/$pluginId/update",
+            body = "{}",
+            serializer = JsonObject.serializer(),
+            scope = "plugin",
+        )
+    }
+
+    suspend fun reloadPlugin(pluginId: String) {
+        client.post(
+            path = "api/v1/plugins/$pluginId/reload",
+            body = null,
+            serializer = JsonObject.serializer(),
+            scope = "plugin",
+        )
+    }
 }

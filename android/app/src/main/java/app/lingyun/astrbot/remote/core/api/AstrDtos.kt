@@ -15,6 +15,8 @@ data class PluginSummary(
     val error: String? = null,
     @SerialName("online_version") val onlineVersion: String? = null,
     @SerialName("updates_enabled") val updatesEnabled: Boolean = true,
+    val repo: String? = null,
+    val pages: List<String> = emptyList(),
 ) {
     val title: String get() = displayName?.takeIf { it.isNotBlank() } ?: name
 

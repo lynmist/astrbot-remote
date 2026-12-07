@@ -343,6 +343,31 @@ class AstrApiTest {
     }
 
     @Test
+    fun `plugin docs and actions stay on the plugin scope`() {
+        server.enqueue(json("""{"status":"ok","message":"成功获取README内容","data":{"content":"# hi"}}"""))
+        server.enqueue(json("""{"status":"ok","message":"该插件没有更新日志文件","data":{"content":null}}"""))
+        server.enqueue(json("""{"status":"ok","message":"更新成功","data":{}}"""))
+        server.enqueue(json("""{"status":"ok","message":"重载成功","data":{}}"""))
+
+        runBlocking {
+            val api = api()
+            assertEquals("# hi", api.pluginReadme("p"))
+            assertNull(api.pluginChangelog("p"))
+            api.updatePlugin("p")
+            api.reloadPlugin("p")
+        }
+
+        assertEquals("/api/v1/plugins/p/readme", server.takeRequest().path)
+        assertEquals("/api/v1/plugins/p/changelog", server.takeRequest().path)
+        val update = server.takeRequest()
+        assertEquals("POST", update.method)
+        assertEquals("/api/v1/plugins/p/update", update.path)
+        val reload = server.takeRequest()
+        assertEquals("POST", reload.method)
+        assertEquals("/api/v1/plugins/p/reload", reload.path)
+    }
+
+    @Test
     fun `plugin scope rejection keeps the scope for the locked screen`() {
         server.enqueue(json("""{"status":"error","message":"Insufficient API key scope"}""", code = 403))
 

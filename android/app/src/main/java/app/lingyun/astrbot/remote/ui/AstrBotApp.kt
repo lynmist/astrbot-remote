@@ -55,6 +55,8 @@ import app.lingyun.astrbot.remote.ui.connections.ConnectionsScreen
 import app.lingyun.astrbot.remote.ui.deck.DeckScreen
 import app.lingyun.astrbot.remote.ui.manage.ManageScreen
 import app.lingyun.astrbot.remote.ui.plugins.PluginConfigScreen
+import app.lingyun.astrbot.remote.ui.plugins.PluginDetailScreen
+import app.lingyun.astrbot.remote.ui.plugins.PluginDocScreen
 import app.lingyun.astrbot.remote.ui.plugins.PluginsScreen
 import app.lingyun.astrbot.remote.ui.providers.ProviderDetailScreen
 import app.lingyun.astrbot.remote.ui.providers.ProvidersScreen
@@ -140,7 +142,36 @@ fun AstrBotApp(
                     },
                 ),
             ) { entry ->
+                val pluginId = entry.arguments?.getString("pluginId").orEmpty()
+                PluginDetailScreen(
+                    pluginId = pluginId,
+                    onOpenConfig = { nav.navigate("plugin/config?pluginId=$pluginId") },
+                    onOpenDoc = { nav.navigate("plugin/doc?pluginId=$pluginId") },
+                )
+            }
+            composable(
+                route = "plugin/config?pluginId={pluginId}",
+                arguments = listOf(
+                    navArgument("pluginId") {
+                        type = NavType.StringType
+                        nullable = true
+                        defaultValue = ""
+                    },
+                ),
+            ) { entry ->
                 PluginConfigScreen(pluginId = entry.arguments?.getString("pluginId").orEmpty())
+            }
+            composable(
+                route = "plugin/doc?pluginId={pluginId}",
+                arguments = listOf(
+                    navArgument("pluginId") {
+                        type = NavType.StringType
+                        nullable = true
+                        defaultValue = ""
+                    },
+                ),
+            ) { entry ->
+                PluginDocScreen(pluginId = entry.arguments?.getString("pluginId").orEmpty())
             }
             composable("providers") {
                 ProvidersScreen(onOpenSource = { id -> nav.navigate("provider?sourceId=$id") })
