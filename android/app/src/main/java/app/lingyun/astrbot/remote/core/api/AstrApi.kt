@@ -62,4 +62,44 @@ class AstrApi(private val client: AstrClient) {
             scope = "bot",
         )
     }
+
+    suspend fun providers(): List<ProviderSummary> = client.get(
+        path = "api/v1/providers",
+        serializer = ProvidersPayload.serializer(),
+        scope = "provider",
+    ).providers
+
+    suspend fun providerSources(): List<ProviderSource> = client.get(
+        path = "api/v1/provider-sources",
+        serializer = ProviderSourcesPayload.serializer(),
+        scope = "provider",
+    ).sources
+
+    suspend fun setProviderEnabled(providerId: String, enabled: Boolean) {
+        client.patch(
+            path = "api/v1/providers/enabled",
+            body = AstrClient.json.encodeToString(
+                ProviderEnabledRequest.serializer(),
+                ProviderEnabledRequest(providerId, enabled),
+            ),
+            serializer = JsonObject.serializer(),
+            scope = "provider",
+        )
+    }
+
+    suspend fun testProvider(providerId: String): ProviderTestResult = client.post(
+        path = "api/v1/providers/test",
+        body = AstrClient.json.encodeToString(
+            ProviderIdRequest.serializer(),
+            ProviderIdRequest(providerId),
+        ),
+        serializer = ProviderTestResult.serializer(),
+        scope = "provider",
+    )
+
+    suspend fun sourceModels(sourceId: String): List<String> = client.get(
+        path = "api/v1/provider-sources/$sourceId/models",
+        serializer = SourceModelsPayload.serializer(),
+        scope = "provider",
+    ).models
 }

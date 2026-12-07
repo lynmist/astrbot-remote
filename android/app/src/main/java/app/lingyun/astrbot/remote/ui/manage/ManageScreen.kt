@@ -21,7 +21,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 @Composable
-fun ManageScreen(onOpenAdapters: () -> Unit) {
+fun ManageScreen(
+    onOpenAdapters: () -> Unit,
+    onOpenProviders: () -> Unit,
+) {
     val colors = MaterialTheme.colorScheme
 
     Column(
@@ -52,6 +55,8 @@ fun ManageScreen(onOpenAdapters: () -> Unit) {
         Spacer(Modifier.height(24.dp))
 
         ManageRow(index = "01", title = "适配器", subtitle = "平台接入、启停与异常", onClick = onOpenAdapters)
+        HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.45f))
+        ManageRow(index = "02", title = "模型提供商", subtitle = "来源、Key、测试与拉取模型", onClick = onOpenProviders)
         HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.45f))
 
         Spacer(Modifier.height(20.dp))

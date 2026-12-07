@@ -1,0 +1,211 @@
+package app.lingyun.astrbot.remote.ui.providers
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.lingyun.astrbot.remote.core.api.ProviderSource
+import app.lingyun.astrbot.remote.core.api.ProviderSummary
+
+@Composable
+fun ProviderDetailScreen(
+    sourceId: String,
+    viewModel: ProvidersViewModel = hiltViewModel(),
+) {
+    val detail by viewModel.detail.collectAsStateWithLifecycle()
+    val colors = MaterialTheme.colorScheme
+
+    LaunchedEffect(sourceId) { viewModel.select(sourceId) }
+
+    val source = detail.source
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp, vertical = 24.dp),
+    ) {
+        Text(
+            text = "MODEL SOURCE",
+            fontSize = 10.sp,
+            letterSpacing = 1.6.sp,
+            fontFamily = FontFamily.Monospace,
+            color = colors.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = source?.id ?: sourceId,
+            style = MaterialTheme.typography.headlineMedium,
+            color = colors.onBackground,
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = listOfNotNull(
+                source?.provider?.takeIf { it.isNotBlank() },
+                source?.type?.takeIf { it.isNotBlank() },
+            ).joinToString(" · ").ifBlank { "来源" },
+            style = MaterialTheme.typography.bodyMedium,
+            color = colors.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(20.dp))
+
+        if (source != null) {
+            InfoRow("Base URL", source.apiBase ?: "未设置")
+            InfoRow("API Key", source.maskedKey)
+            InfoRow("状态", if (source.enable) "启用" else "停用")
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(
+                    onClick = { viewModel.pullModels(source) },
+                    enabled = detail.busyId != "models",
+                ) {
+                    Text(
+                        text = if (detail.busyId == "models") "拉取中…" else "拉取模型",
+                        fontSize = 12.sp,
+                    )
+                }
+                TextButton(onClick = { viewModel.select(sourceId) }) {
+                    Text(text = "重新读取", fontSize = 12.sp)
+                }
+            }
+            HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.45f))
+            Spacer(Modifier.height(16.dp))
+        }
+
+        Text(
+            text = "模型",
+            fontSize = 10.sp,
+            letterSpacing = 1.6.sp,
+            fontFamily = FontFamily.Monospace,
+            color = colors.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(8.dp))
+
+        if (detail.providers.isEmpty()) {
+            Text(
+                text = if (detail.loading) "读取中…" else "这个来源下还没有模型。",
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant,
+            )
+        } else {
+            detail.providers.forEach { provider ->
+                ProviderRow(
+                    provider = provider,
+                    busy = detail.busyId == provider.id,
+                    onToggle = { enabled -> viewModel.toggle(provider, enabled) },
+                    onTest = { viewModel.test(provider) },
+                )
+            }
+        }
+
+        if (detail.models.isNotEmpty()) {
+            Spacer(Modifier.height(18.dp))
+            Text(
+                text = "服务器返回的模型",
+                fontSize = 10.sp,
+                letterSpacing = 1.6.sp,
+                fontFamily = FontFamily.Monospace,
+                color = colors.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = detail.models.joinToString("  ·  "),
+                fontSize = 11.sp,
+                fontFamily = FontFamily.Monospace,
+                color = colors.onBackground,
+            )
+        }
+
+        detail.message?.let { message ->
+            Spacer(Modifier.height(18.dp))
+            Text(
+                text = message,
+                fontSize = 11.sp,
+                color = colors.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun InfoRow(label: String, value: String) {
+    val colors = MaterialTheme.colorScheme
+    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+        Text(
+            text = label,
+            fontSize = 10.sp,
+            letterSpacing = 1.2.sp,
+            fontFamily = FontFamily.Monospace,
+            color = colors.onSurfaceVariant,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            text = value,
+            fontSize = 11.sp,
+            fontFamily = FontFamily.Monospace,
+            color = colors.onBackground,
+        )
+    }
+}
+
+@Composable
+private fun ProviderRow(
+    provider: ProviderSummary,
+    busy: Boolean,
+    onToggle: (Boolean) -> Unit,
+    onTest: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    Column {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = provider.title,
+                    fontSize = 14.sp,
+                    color = colors.onBackground,
+                )
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    text = provider.type.ifBlank { provider.id },
+                    fontSize = 10.sp,
+                    fontFamily = FontFamily.Monospace,
+                    color = colors.onSurfaceVariant,
+                )
+            }
+            TextButton(onClick = onTest, enabled = !busy) {
+                Text(text = if (busy) "测试中" else "测试", fontSize = 11.sp)
+            }
+            Switch(
+                checked = provider.enable,
+                onCheckedChange = onToggle,
+            )
+        }
+        HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.35f))
+    }
+}

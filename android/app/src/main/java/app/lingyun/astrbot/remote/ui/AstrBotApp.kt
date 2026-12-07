@@ -53,6 +53,8 @@ import app.lingyun.astrbot.remote.ui.connections.ConnectionEditorScreen
 import app.lingyun.astrbot.remote.ui.connections.ConnectionsScreen
 import app.lingyun.astrbot.remote.ui.deck.DeckScreen
 import app.lingyun.astrbot.remote.ui.manage.ManageScreen
+import app.lingyun.astrbot.remote.ui.providers.ProviderDetailScreen
+import app.lingyun.astrbot.remote.ui.providers.ProvidersScreen
 
 private data class Dest(
     val route: String,
@@ -77,6 +79,7 @@ fun AstrBotApp(
     val current = backStack?.destination?.route
     val isSubPage = current == "about" ||
         current == "adapters" ||
+        current?.startsWith("provider") == true ||
         current?.startsWith("connection") == true
 
     Scaffold(
@@ -114,7 +117,25 @@ fun AstrBotApp(
                 .filter { it.route != "links" && it.route != "deck" && it.route != "manage" }
                 .forEach { dest -> composable(dest.route) { PlaceholderScreen(dest.label) } }
             composable("manage") {
-                ManageScreen(onOpenAdapters = { nav.navigate("adapters") })
+                ManageScreen(
+                    onOpenAdapters = { nav.navigate("adapters") },
+                    onOpenProviders = { nav.navigate("providers") },
+                )
+            }
+            composable("providers") {
+                ProvidersScreen(onOpenSource = { id -> nav.navigate("provider?sourceId=$id") })
+            }
+            composable(
+                route = "provider?sourceId={sourceId}",
+                arguments = listOf(
+                    navArgument("sourceId") {
+                        type = NavType.StringType
+                        nullable = true
+                        defaultValue = ""
+                    },
+                ),
+            ) { entry ->
+                ProviderDetailScreen(sourceId = entry.arguments?.getString("sourceId").orEmpty())
             }
             composable("adapters") {
                 AdaptersScreen(

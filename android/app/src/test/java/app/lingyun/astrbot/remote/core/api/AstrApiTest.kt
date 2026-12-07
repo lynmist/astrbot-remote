@@ -221,6 +221,78 @@ class AstrApiTest {
     }
 
     @Test
+    fun `providers merge their source and mask the key`() {
+        server.enqueue(
+            json(
+                """
+                {"status":"ok","message":null,"data":{"providers":[
+                  {"id":"deepseek-responses/deepseek-flash","model":"deepseek-flash","provider":"deepseek",
+                   "type":"openai_responses","provider_type":"chat_completion","provider_source_id":"deepseek-responses",
+                   "enable":true,"api_base":"https://api.deepseek.com/v1","key":["sk-1234567890abcdef"],
+                   "modalities":["text"],"custom_extra_body":{}}
+                ],"model_metadata":{}}}
+                """.trimIndent(),
+            ),
+        )
+        server.enqueue(
+            json(
+                """
+                {"status":"ok","message":null,"data":{"provider_sources":[
+                  {"id":"deepseek-responses","provider":"deepseek","type":"openai_responses",
+                   "provider_type":"chat_completion","api_base":"https://api.deepseek.com/v1",
+                   "key":["sk-1234567890abcdef"],"enable":true}
+                ]}}
+                """.trimIndent(),
+            ),
+        )
+
+        runBlocking {
+            val providers = api().providers()
+            val sources = api().providerSources()
+
+            assertEquals(1, providers.size)
+            assertEquals("deepseek-flash", providers[0].title)
+            assertEquals("deepseek-responses", providers[0].sourceId)
+            assertEquals("sk-1…cdef", providers[0].maskedKey)
+            assertEquals(1, sources.size)
+            assertEquals("deepseek-responses", sources[0].id)
+        }
+    }
+
+    @Test
+    fun `provider test result and model pull carry the provider scope`() {
+        server.enqueue(
+            json(
+                """{"status":"ok","message":null,"data":{"id":"s/m","model":"m","type":"chat_completion","name":"s/m","status":"available","error":null}}""",
+            ),
+        )
+        server.enqueue(
+            json("""{"status":"ok","message":null,"data":{"models":["m-1","m-2"],"provider_source_id":"s"}}"""),
+        )
+        server.enqueue(json("""{"status":"ok","message":"更新成功","data":{}}"""))
+
+        runBlocking {
+            val api = api()
+            val probe = api.testProvider("s/m")
+            val models = api.sourceModels("s")
+
+            assertTrue(probe.available)
+            assertEquals(listOf("m-1", "m-2"), models)
+
+            api.setProviderEnabled("s/m", false)
+        }
+
+        server.takeRequest()
+        server.takeRequest()
+        val patch = server.takeRequest()
+        assertEquals("PATCH", patch.method)
+        assertEquals("/api/v1/providers/enabled", patch.path)
+        val body = patch.body.readUtf8()
+        assertTrue(body.contains("\"provider_id\":\"s/m\""))
+        assertTrue(body.contains("\"enabled\":false"))
+    }
+
+    @Test
     fun `plugin scope rejection keeps the scope for the locked screen`() {
         server.enqueue(json("""{"status":"error","message":"Insufficient API key scope"}""", code = 403))
 
