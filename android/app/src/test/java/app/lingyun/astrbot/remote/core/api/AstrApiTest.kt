@@ -1,0 +1,160 @@
+package app.lingyun.astrbot.remote.core.api
+
+import app.lingyun.astrbot.remote.core.net.AstrBaseUrl
+import app.lingyun.astrbot.remote.core.net.AstrClient
+import app.lingyun.astrbot.remote.core.net.AstrCredential
+import app.lingyun.astrbot.remote.core.net.AstrException
+import kotlinx.coroutines.runBlocking
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+/** 契约样本直接照抄 AstrBot 4.30.3 的真实返回结构（见 dashboard/api 与 openspec/openapi-v1.yaml）。 */
+class AstrApiTest {
+
+    private lateinit var server: MockWebServer
+
+    @Before
+    fun setUp() {
+        server = MockWebServer()
+        server.start()
+    }
+
+    @After
+    fun tearDown() {
+        server.shutdown()
+    }
+
+    private fun api(credential: AstrCredential = AstrCredential.ApiKey("abk_test")) = AstrApi(
+        AstrClient(
+            baseUrl = AstrBaseUrl.parse(server.url("/").toString()),
+            credential = credential,
+        ),
+    )
+
+    private fun json(body: String, code: Int = 200) = MockResponse()
+        .setResponseCode(code)
+        .setHeader("Content-Type", "application/json")
+        .setBody(body)
+
+    @Test
+    fun `plugins payload is a bare array with snake case fields`() {
+        server.enqueue(
+            json(
+                """
+                {"status":"ok","message":"","data":[
+                  {"name":"astrbot_plugin_essential","display_name":"基础功能","version":"1.0.2",
+                   "author":"Soulter","desc":"必备功能","activated":true,"online_version":"1.1.0",
+                   "updates_enabled":true,"failed":false,"pages":["overview"],
+                   "repo":"https://github.com/Soulter/astrbot_plugin_essential",
+                   "install_source":{"type":"github"}},
+                  {"name":"astrbot_plugin_broken","version":"0.1.0","activated":false,
+                   "failed":true,"error":"ImportError: No module named x"}
+                ]}
+                """.trimIndent(),
+            ),
+        )
+
+        val plugins = runBlocking { api().plugins() }
+
+        assertEquals(2, plugins.size)
+        assertEquals("基础功能", plugins[0].title)
+        assertEquals("1.0.2", plugins[0].version)
+        assertTrue(plugins[0].hasUpdate)
+        assertFalse(plugins[0].failed)
+        assertEquals("astrbot_plugin_broken", plugins[1].title)
+        assertTrue(plugins[1].failed)
+        assertEquals("ImportError: No module named x", plugins[1].error)
+        assertFalse(plugins[1].hasUpdate)
+
+        assertEquals("/api/v1/plugins", server.takeRequest().path)
+    }
+
+    @Test
+    fun `bots stats gives running and error counts`() {
+        server.enqueue(
+            json(
+                """
+                {"status":"ok","message":null,"data":{
+                  "platforms":[
+                    {"id":"aiocqhttp","type":"aiocqhttp","display_name":"QQ","status":"running",
+                     "error_count":0,"started_at":"2026-12-07T10:00:00+08:00"},
+                    {"id":"telegram","type":"telegram","display_name":"Telegram","status":"error",
+                     "error_count":3,"started_at":null}
+                  ],
+                  "summary":{"total":2,"running":1,"error":1,"total_errors":3}
+                }}
+                """.trimIndent(),
+            ),
+        )
+
+        val stats = runBlocking { api().botsStats() }
+
+        assertEquals(2, stats.platforms.size)
+        assertEquals("QQ", stats.platforms[0].displayName)
+        assertEquals("running", stats.platforms[0].status)
+        assertEquals(3, stats.platforms[1].errorCount)
+        assertEquals(1, stats.summary.running)
+        assertEquals(3, stats.summary.totalErrors)
+    }
+
+    @Test
+    fun `version needs system scope and allows missing dashboard version`() {
+        server.enqueue(
+            json(
+                """
+                {"status":"ok","message":null,"data":{
+                  "version":"4.30.3","dashboard_version":null,"change_pwd_hint":false,
+                  "md5_pwd_hint":false,"password_upgrade_required":false,
+                  "runtime":{"os":"linux","arch":"x64","sandbox":{"backend":null,"status":"disabled"}}
+                }}
+                """.trimIndent(),
+            ),
+        )
+
+        val info = runBlocking { api(AstrCredential.Session("jwt")).version() }
+
+        assertEquals("4.30.3", info.version)
+        assertNull(info.dashboardVersion)
+        assertFalse(info.passwordUpgradeRequired)
+        assertEquals("/api/v1/stats/version", server.takeRequest().path)
+    }
+
+    @Test
+    fun `start time endpoint carries no required credential`() {
+        server.enqueue(json("""{"status":"ok","message":null,"data":{"start_time":1765000000}}"""))
+
+        val start = runBlocking { api().startTime() }
+
+        assertEquals(1765000000L, start)
+        val recorded = server.takeRequest()
+        assertEquals("/api/v1/stats/start-time", recorded.path)
+    }
+
+    @Test
+    fun `plugin scope rejection keeps the scope for the locked screen`() {
+        server.enqueue(json("""{"status":"error","message":"Insufficient API key scope"}""", code = 403))
+
+        val error = assertThrows(AstrException.Forbidden::class.java) {
+            runBlocking { api().plugins() }
+        }
+        assertEquals("plugin", error.scope)
+    }
+
+    @Test
+    fun `plugin service failure arrives as 200 with status error`() {
+        server.enqueue(json("""{"status":"error","message":"插件加载失败：缺少依赖"}"""))
+
+        val error = assertThrows(AstrException.ApiError::class.java) {
+            runBlocking { api().plugins() }
+        }
+        assertEquals("插件加载失败：缺少依赖", error.message)
+    }
+}

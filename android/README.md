@@ -24,6 +24,9 @@ android/
       AstrBotRemoteApp.kt
       ui/AstrBotApp.kt       4 个 tab 的导航壳
       ui/theme/              endfield 令牌与字体
+      core/net/              base URL、凭据、HTTP 出口、错误映射
+      core/api/              端点与 DTO（plugins / bots / stats）
+    src/test/java/...        纯 JVM 单测（MockWebServer，不需要模拟器）
 ```
 
 后续按 `core:data`、`core:design`、`feature:*` 拆分；M0 先保证 CI 出包。
@@ -34,10 +37,26 @@ CI 在 `.github/workflows/android.yml`，push 产出 debug APK artifact。
 
 本地需要 JDK 17 + Android SDK，或直接用 GitHub Actions。
 
+## 测试
+
+纯 JVM 单测，不需要模拟器，也不需要真的 AstrBot：
+
+```bash
+cd android
+gradle :app:testDebugUnitTest
+```
+
+- `core/net`：地址归一化（裸 IP 补 `http://`、保留反代子路径、剥掉多余的 `/api/v1`）、凭据头、HTTP 失败映射（401 / 403 / 5xx / 200 + `status:error` / 坏 JSON / 连接被拒），全部用 MockWebServer 起真 HTTP。
+- `core/api`：按 AstrBot 4.30.3 的真实返回结构校验 `plugins`（裸数组、`display_name`、`online_version`、失败插件的 `error`）、`bots/stats`、`stats/version`、`stats/start-time`。
+- 用 `X-API-Key` 送 Key，不用 `Authorization: Bearer`：服务端见到 Bearer 会先当 JWT 解，失败才回退成 Key。
+- 未知字段由 `ignoreUnknownKeys` 吸收；结构对不上会落到 `AstrException.Decode`，不会静默变成空列表。
+
+CI 在 assemble 之前先跑这段，失败时把测试报告作为 artifact 上传。
+
 ## 路线
 
-- M0 骨架 + CI 出包（当前）
-- M1 连接 / Key+JWT / 真实 `/plugins` 冒烟
+- M0 骨架 + CI 出包（完成）
+- M1 连接 / Key+JWT / 真实 `/plugins` 冒烟（网络层与契约测试已完成，待接凭据存储与连接页 UI）
 - M2 总览、适配器、提供商
 - M3 插件、人格、MCP、Skills
 - M4 聊天（WS 流式、思考/工具、附件）
