@@ -125,6 +125,9 @@ class AstrClient(
         val json = Json {
             ignoreUnknownKeys = true
             isLenient = true
+            // 请求体要带全字段：`trust_device_flag: true` 和 `enabled: false` 都是默认值，
+            // 不写 encodeDefaults 就会被序列化器悄悄省掉。
+            encodeDefaults = true
         }
 
         fun defaultHttpClient(): OkHttpClient = OkHttpClient.Builder()
