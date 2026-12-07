@@ -1,0 +1,79 @@
+package app.lingyun.astrbot.remote.ui.skills
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import app.lingyun.astrbot.remote.core.api.JsonTree
+import app.lingyun.astrbot.remote.core.conn.ActiveConnection
+import app.lingyun.astrbot.remote.core.profile.ProfileStore
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import okhttp3.OkHttpClient
+import javax.inject.Inject
+
+@HiltViewModel
+class SkillsViewModel @Inject constructor(
+    private val store: ProfileStore,
+    private val http: OkHttpClient,
+) : ViewModel() {
+
+    data class SkillRow(
+        val name: String,
+        val description: String?,
+        val active: Boolean?,
+    )
+
+    data class UiState(
+        val rows: List<SkillRow> = emptyList(),
+        val loading: Boolean = true,
+        val error: String? = null,
+    )
+
+    private val _state = MutableStateFlow(UiState())
+    val state: StateFlow<UiState> = _state
+
+    fun refresh() {
+        viewModelScope.launch {
+            val api = ActiveConnection.api(store, http) ?: run {
+                _state.update { it.copy(loading = false, error = "还没有可用的连接") }
+                return@launch
+            }
+            val result = runCatching { api.skillsRaw() }
+            val raw = result.getOrNull()
+            if (raw == null) {
+                _state.update {
+                    it.copy(loading = false, error = result.exceptionOrNull()?.message ?: "读取失败")
+                }
+                return@launch
+            }
+
+            val array = when (raw) {
+                is JsonArray -> raw
+                is JsonObject -> raw["skills"] as? JsonArray ?: JsonArray(emptyList())
+                else -> JsonArray(emptyList())
+            }
+
+            val rows = array.mapNotNull { element ->
+                val obj = element as? JsonObject ?: return@mapNotNull null
+                val name = JsonTree.stringOf(obj["name"])
+                    .ifBlank { JsonTree.stringOf(obj["id"]) }
+                    .ifBlank { JsonTree.stringOf(obj["skill_name"]) }
+                if (name.isBlank()) return@mapNotNull null
+                val description = JsonTree.stringOf(obj["description"])
+                    .ifBlank { JsonTree.stringOf(obj["desc"]) }
+                    .ifBlank { JsonTree.stringOf(obj["summary"]) }
+                    .takeIf { it.isNotBlank() }
+                val active = (obj["active"] as? JsonPrimitive)?.content?.toBooleanStrictOrNull()
+                    ?: (obj["enabled"] as? JsonPrimitive)?.content?.toBooleanStrictOrNull()
+                SkillRow(name = name, description = description, active = active)
+            }
+
+            _state.update { it.copy(rows = rows, loading = false, error = null) }
+        }
+    }
+}

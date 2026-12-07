@@ -54,12 +54,15 @@ import app.lingyun.astrbot.remote.ui.connections.ConnectionEditorScreen
 import app.lingyun.astrbot.remote.ui.connections.ConnectionsScreen
 import app.lingyun.astrbot.remote.ui.deck.DeckScreen
 import app.lingyun.astrbot.remote.ui.manage.ManageScreen
+import app.lingyun.astrbot.remote.ui.personas.PersonasScreen
 import app.lingyun.astrbot.remote.ui.plugins.PluginConfigScreen
 import app.lingyun.astrbot.remote.ui.plugins.PluginDetailScreen
 import app.lingyun.astrbot.remote.ui.plugins.PluginDocScreen
+import app.lingyun.astrbot.remote.ui.plugins.PluginSourcesScreen
 import app.lingyun.astrbot.remote.ui.plugins.PluginsScreen
 import app.lingyun.astrbot.remote.ui.providers.ProviderDetailScreen
 import app.lingyun.astrbot.remote.ui.providers.ProvidersScreen
+import app.lingyun.astrbot.remote.ui.skills.SkillsScreen
 
 private data class Dest(
     val route: String,
@@ -86,6 +89,8 @@ fun AstrBotApp(
         current?.startsWith("adapter") == true ||
         current?.startsWith("plugin") == true ||
         current?.startsWith("provider") == true ||
+        current?.startsWith("persona") == true ||
+        current?.startsWith("skill") == true ||
         current?.startsWith("connection") == true
 
     Scaffold(
@@ -127,8 +132,14 @@ fun AstrBotApp(
                     onOpenAdapters = { nav.navigate("adapters") },
                     onOpenProviders = { nav.navigate("providers") },
                     onOpenPlugins = { nav.navigate("plugins") },
+                    onOpenPluginSources = { nav.navigate("plugin-sources") },
+                    onOpenPersonas = { nav.navigate("personas") },
+                    onOpenSkills = { nav.navigate("skills") },
                 )
             }
+            composable("plugin-sources") { PluginSourcesScreen() }
+            composable("personas") { PersonasScreen() }
+            composable("skills") { SkillsScreen() }
             composable("plugins") {
                 PluginsScreen(onOpenPlugin = { id -> nav.navigate("plugin?pluginId=$id") })
             }

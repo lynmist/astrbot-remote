@@ -25,6 +25,9 @@ fun ManageScreen(
     onOpenAdapters: () -> Unit,
     onOpenProviders: () -> Unit,
     onOpenPlugins: () -> Unit,
+    onOpenPluginSources: () -> Unit,
+    onOpenPersonas: () -> Unit,
+    onOpenSkills: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
 
@@ -61,10 +64,16 @@ fun ManageScreen(
         HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.45f))
         ManageRow(index = "03", title = "插件", subtitle = "启停、配置与更新", onClick = onOpenPlugins)
         HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.45f))
+        ManageRow(index = "04", title = "插件源", subtitle = "自定义 registry 地址", onClick = onOpenPluginSources)
+        HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.45f))
+        ManageRow(index = "05", title = "人格", subtitle = "提示词与默认人格", onClick = onOpenPersonas)
+        HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.45f))
+        ManageRow(index = "06", title = "Skills", subtitle = "已安装的 Skill 与状态", onClick = onOpenSkills)
+        HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.45f))
 
         Spacer(Modifier.height(20.dp))
         Text(
-            text = "插件、模型提供商、人格、MCP、Skills、知识库、定时任务、更新、备份、日志会按 M3–M5 的顺序逐个接到这里，顺序固定，不再加层级。",
+            text = "MCP、知识库、定时任务、更新、备份、日志会按 M5 的顺序接到这里，顺序固定，不再加层级。",
             fontSize = 10.5.sp,
             lineHeight = 16.sp,
             color = colors.onSurfaceVariant,

@@ -368,6 +368,41 @@ class AstrApiTest {
     }
 
     @Test
+    fun `plugin sources and personas decode their wrappers`() {
+        server.enqueue(
+            json(
+                """
+                {"status":"ok","message":null,"data":{
+                  "sources":[{"id":"custom-1","url":"https://example.com/plugins.json","name":"内部源"}],
+                  "default_registry_url":"https://cloud.astrbot.app/plugins.json"
+                }}
+                """.trimIndent(),
+            ),
+        )
+        server.enqueue(
+            json(
+                """
+                {"status":"ok","message":null,"data":[
+                  {"persona_id":"default","system_prompt":"你是一个助手","folder_id":null}
+                ]}
+                """.trimIndent(),
+            ),
+        )
+
+        runBlocking {
+            val api = api()
+            val sources = api.pluginSources()
+            val personas = api.personas()
+
+            assertEquals(1, sources.sources.size)
+            assertEquals("内部源", sources.sources[0].title)
+            assertEquals("https://cloud.astrbot.app/plugins.json", sources.defaultRegistryUrl)
+            assertEquals("default", personas[0].id)
+            assertEquals("你是一个助手", personas[0].prompt)
+        }
+    }
+
+    @Test
     fun `plugin scope rejection keeps the scope for the locked screen`() {
         server.enqueue(json("""{"status":"error","message":"Insufficient API key scope"}""", code = 403))
 

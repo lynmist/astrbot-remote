@@ -2,6 +2,7 @@ package app.lingyun.astrbot.remote.core.api
 
 import app.lingyun.astrbot.remote.core.net.AstrClient
 import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -206,4 +207,62 @@ class AstrApi(private val client: AstrClient) {
             scope = "plugin",
         )
     }
+
+    suspend fun pluginSources(): PluginSourcesPayload = client.get(
+        path = "api/v1/plugin-sources",
+        serializer = PluginSourcesPayload.serializer(),
+        scope = "plugin",
+    )
+
+    /** 新建源只是把对象追加进列表，字段就 url / name 两个。 */
+    suspend fun addPluginSource(url: String, name: String?) {
+        client.post(
+            path = "api/v1/plugin-sources",
+            body = AstrClient.json.encodeToString(
+                JsonObject.serializer(),
+                buildJsonObject {
+                    put("url", JsonPrimitive(url))
+                    if (!name.isNullOrBlank()) put("name", JsonPrimitive(name))
+                },
+            ),
+            serializer = JsonObject.serializer(),
+            scope = "plugin",
+        )
+    }
+
+    suspend fun deletePluginSource(sourceId: String) {
+        client.delete(
+            path = "api/v1/plugin-sources/$sourceId",
+            serializer = JsonObject.serializer(),
+            scope = "plugin",
+        )
+    }
+
+    suspend fun personas(): List<Persona> = client.get(
+        path = "api/v1/personas",
+        serializer = ListSerializer(Persona.serializer()),
+        scope = "persona",
+    )
+
+    suspend fun updatePersona(personaId: String, prompt: String) {
+        client.put(
+            path = "api/v1/personas/by-id",
+            body = AstrClient.json.encodeToString(
+                JsonObject.serializer(),
+                buildJsonObject {
+                    put("persona_id", JsonPrimitive(personaId))
+                    put("system_prompt", JsonPrimitive(prompt))
+                },
+            ),
+            serializer = JsonObject.serializer(),
+            scope = "persona",
+        )
+    }
+
+    /** skills 的返回结构在版本间有出入，先按原始 JSON 取，屏幕层再做兜底。 */
+    suspend fun skillsRaw(): JsonElement = client.get(
+        path = "api/v1/skills",
+        serializer = JsonElement.serializer(),
+        scope = "skill",
+    )
 }
