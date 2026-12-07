@@ -1,6 +1,7 @@
 package app.lingyun.astrbot.remote.ui.adapters
 
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -32,6 +33,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 @Composable
 fun AdaptersScreen(
     onOpenConnections: () -> Unit,
+    onEdit: (String) -> Unit,
+    onCreate: () -> Unit,
     viewModel: AdaptersViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -123,8 +126,20 @@ fun AdaptersScreen(
                     AdapterRow(
                         row = row,
                         onToggle = { viewModel.toggle(row) },
+                        onClick = { onEdit(row.bot.id) },
                     )
                 }
+            }
+        }
+
+        item {
+            Spacer(Modifier.height(20.dp))
+            androidx.compose.material3.OutlinedButton(
+                onClick = onCreate,
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.extraSmall,
+            ) {
+                Text(text = "新建适配器", fontSize = 13.sp)
             }
         }
 
@@ -161,7 +176,11 @@ private fun StatCell(label: String, value: String, modifier: Modifier = Modifier
 }
 
 @Composable
-private fun AdapterRow(row: AdaptersViewModel.Row, onToggle: () -> Unit) {
+private fun AdapterRow(
+    row: AdaptersViewModel.Row,
+    onToggle: () -> Unit,
+    onClick: () -> Unit,
+) {
     val colors = MaterialTheme.colorScheme
     val failed = row.stat?.status == "error"
 
@@ -169,6 +188,7 @@ private fun AdapterRow(row: AdaptersViewModel.Row, onToggle: () -> Unit) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .clickable(onClick = onClick)
                 .padding(vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {

@@ -47,3 +47,9 @@ data class BotType(
 data class EnabledPatch(
     val enabled: Boolean,
 )
+
+/** `GET /api/v1/bots/by-id?bot_id=`：返回 `{bot: {...}}`，原样保留所有适配器字段。 */
+@Serializable
+data class BotPayload(
+    val bot: JsonObject = JsonObject(emptyMap()),
+)

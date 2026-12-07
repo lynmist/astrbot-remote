@@ -3,6 +3,9 @@ package app.lingyun.astrbot.remote.core.api
 import app.lingyun.astrbot.remote.core.net.AstrClient
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 
 /**
  * M1 只接三个端点：
@@ -58,6 +61,48 @@ class AstrApi(private val client: AstrClient) {
         client.patch(
             path = "api/v1/bots/$botId/enabled",
             body = AstrClient.json.encodeToString(EnabledPatch.serializer(), EnabledPatch(enabled)),
+            serializer = JsonObject.serializer(),
+            scope = "bot",
+        )
+    }
+
+    suspend fun botConfig(botId: String): JsonObject = client.get(
+        path = "api/v1/bots/by-id?bot_id=$botId",
+        serializer = BotPayload.serializer(),
+        scope = "bot",
+    ).bot
+
+    /** 适配器配置原样提交，服务端不校验字段，缺 `type` 会 500。 */
+    suspend fun createBot(config: JsonObject) {
+        client.post(
+            path = "api/v1/bots",
+            body = AstrClient.json.encodeToString(
+                JsonObject.serializer(),
+                buildJsonObject { put("config", config) },
+            ),
+            serializer = JsonObject.serializer(),
+            scope = "bot",
+        )
+    }
+
+    suspend fun updateBot(botId: String, config: JsonObject) {
+        client.put(
+            path = "api/v1/bots/by-id",
+            body = AstrClient.json.encodeToString(
+                JsonObject.serializer(),
+                buildJsonObject {
+                    put("bot_id", JsonPrimitive(botId))
+                    put("config", config)
+                },
+            ),
+            serializer = JsonObject.serializer(),
+            scope = "bot",
+        )
+    }
+
+    suspend fun deleteBot(botId: String) {
+        client.delete(
+            path = "api/v1/bots/$botId",
             serializer = JsonObject.serializer(),
             scope = "bot",
         )

@@ -48,6 +48,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import app.lingyun.astrbot.remote.ui.adapters.AdapterEditorScreen
 import app.lingyun.astrbot.remote.ui.adapters.AdaptersScreen
 import app.lingyun.astrbot.remote.ui.connections.ConnectionEditorScreen
 import app.lingyun.astrbot.remote.ui.connections.ConnectionsScreen
@@ -78,7 +79,7 @@ fun AstrBotApp(
     val backStack by nav.currentBackStackEntryAsState()
     val current = backStack?.destination?.route
     val isSubPage = current == "about" ||
-        current == "adapters" ||
+        current?.startsWith("adapter") == true ||
         current?.startsWith("provider") == true ||
         current?.startsWith("connection") == true
 
@@ -142,6 +143,23 @@ fun AstrBotApp(
                     onOpenConnections = {
                         nav.navigate("links") { launchSingleTop = true }
                     },
+                    onEdit = { id -> nav.navigate("adapter?botId=$id") },
+                    onCreate = { nav.navigate("adapter?botId=") },
+                )
+            }
+            composable(
+                route = "adapter?botId={botId}",
+                arguments = listOf(
+                    navArgument("botId") {
+                        type = NavType.StringType
+                        nullable = true
+                        defaultValue = ""
+                    },
+                ),
+            ) { entry ->
+                AdapterEditorScreen(
+                    botId = entry.arguments?.getString("botId")?.takeIf { it.isNotBlank() },
+                    onDone = { nav.popBackStack() },
                 )
             }
             composable("deck") {
@@ -153,7 +171,7 @@ fun AstrBotApp(
             }
             composable("links") {
                 ConnectionsScreen(
-                    onEdit = { id -> nav.navigate(if (id == null) "connection" else "connection?id=$id") },
+                    onEdit = { id -> nav.navigate("connection?id=" + (id ?: "")) },
                 )
             }
             composable(
@@ -162,12 +180,12 @@ fun AstrBotApp(
                     navArgument("id") {
                         type = NavType.StringType
                         nullable = true
-                        defaultValue = null
+                        defaultValue = ""
                     },
                 ),
             ) { entry ->
                 ConnectionEditorScreen(
-                    profileId = entry.arguments?.getString("id"),
+                    profileId = entry.arguments?.getString("id")?.takeIf { it.isNotBlank() },
                     onDone = { nav.popBackStack() },
                 )
             }
