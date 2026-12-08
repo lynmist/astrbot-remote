@@ -313,7 +313,11 @@ fun ChatScreen(
                             Text(
                                 text = "默认配置",
                                 fontSize = 13.sp,
-                                color = if (state.configId == null) colors.tertiary else colors.onBackground,
+                                color = if (state.configId == null || state.configId == CHAT_DEFAULT_CONFIG_ID) {
+                                    colors.tertiary
+                                } else {
+                                    colors.onBackground
+                                },
                             )
                             Text(
                                 text = "服务端当前配置",
@@ -322,7 +326,9 @@ fun ChatScreen(
                             )
                         }
                     }
-                    state.configs.forEach { config ->
+                    state.configs
+                        .filterNot { it.id == CHAT_DEFAULT_CONFIG_ID }
+                        .forEach { config ->
                         TextButton(
                             onClick = {
                                 configPicking = false

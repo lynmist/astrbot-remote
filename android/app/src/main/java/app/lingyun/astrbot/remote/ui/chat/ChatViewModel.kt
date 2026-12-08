@@ -31,6 +31,9 @@ import kotlinx.serialization.json.jsonObject
 import okhttp3.OkHttpClient
 import javax.inject.Inject
 
+/** 内置配置的 id；显式发它才会删掉会话上的配置路由（`update_session_config_route`）。 */
+internal const val CHAT_DEFAULT_CONFIG_ID = "default"
+
 @HiltViewModel
 class ChatViewModel @Inject constructor(
     private val store: ProfileStore,
@@ -71,7 +74,10 @@ class ChatViewModel @Inject constructor(
         val configId: String? = null,
     ) {
         val configTitle: String
-            get() = configs.firstOrNull { it.id == configId }?.title ?: "默认"
+            get() = when (configId) {
+                null, CHAT_DEFAULT_CONFIG_ID -> "默认"
+                else -> configs.firstOrNull { it.id == configId }?.title ?: "默认"
+            }
     }
 
     private val _state = MutableStateFlow(UiState())
@@ -156,13 +162,21 @@ class ChatViewModel @Inject constructor(
         }
     }
 
-    /** 传 null 表示用服务端当前配置，发消息时不带 config_id。 */
+    /** 传 null 或 default 都表示回到内置配置；「默认配置」要显式发 `default` 才能清掉路由。 */
     fun selectConfig(config: ChatConfig?) {
-        _state.update { it.copy(configId = config?.id?.takeIf { id -> id.isNotBlank() }) }
+        _state.update { it.copy(configId = config?.id ?: CHAT_DEFAULT_CONFIG_ID) }
     }
 
     fun select(session: ChatSession) {
-        _state.update { it.copy(activeSession = session, messages = emptyList(), loading = true) }
+        // 配置路由按会话存，切会话时不带 config_id，避免把上一会话的选择带过去或误删路由。
+        _state.update {
+            it.copy(
+                activeSession = session,
+                messages = emptyList(),
+                loading = true,
+                configId = null,
+            )
+        }
         viewModelScope.launch {
             val api = ActiveConnection.api(store, http) ?: return@launch
             loadHistory(api, session)

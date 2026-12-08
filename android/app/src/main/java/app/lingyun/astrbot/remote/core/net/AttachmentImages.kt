@@ -16,7 +16,10 @@ import okhttp3.Request
  */
 class AttachmentImages {
 
-    private val cache = LruCache<String, ImageBitmap>(24)
+    /** 按字节数限容，避免几张 1440px 的图就把堆吃掉。 */
+    private val cache = object : LruCache<String, ImageBitmap>(CACHE_BYTES) {
+        override fun sizeOf(key: String, value: ImageBitmap): Int = value.width * value.height * 4
+    }
 
     suspend fun load(
         client: OkHttpClient,
@@ -68,5 +71,6 @@ class AttachmentImages {
 
     private companion object {
         const val MAX_EDGE = 1440
+        const val CACHE_BYTES = 32 * 1024 * 1024
     }
 }

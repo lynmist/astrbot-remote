@@ -136,7 +136,7 @@ No request headers are required: `GZipMiddleware` skips `text/event-stream` (`ap
   {"id":"0b2c…","name":"工作用","path":"data/abconf_0b2c….json"},
   {"id":"default","name":"default","path":"data/cmd_config.json"}]}}
 ```
-Sending with `config_id` rewrites the session's config route (`open_api_service.py:313-340`); omit it to keep the current profile. There is no `config_profile_id` field anywhere — only `config_id`/`config_name` on `POST /api/v1/chat` (`schemas.py:237-249`). Profile CRUD lives at `/api/v1/config-profiles*` (`api/config_profiles.py`) but needs `config` scope and is out of the chat screen's flow.
+Sending with `config_id` rewrites the session's config route (`open_api_service.py:312-341`): a real profile id → `umop_config_router.update_route`, and **`config_id:"default"` → `delete_route`** (i.e. an explicit reset, not a no-op). Omit `config_id` to leave the session's existing route untouched. There is no `config_profile_id` field anywhere — only `config_id`/`config_name` on `POST /api/v1/chat` (`schemas.py:237-249`). Profile CRUD lives at `/api/v1/config-profiles*` (`api/config_profiles.py`) but needs `config` scope and is out of the chat screen's flow.
 
 ## 12. IM push
 - `GET /api/v1/im/bots` (scope `im`, `open_api.py` around `:318-325`) → `ok(service.get_bots())` = `{"bot_ids":["qq-main","tg"]}` — this reads `astrbot_config["platform"]`, so **offline platforms still appear** (`open_api_service.py:709-722`).
