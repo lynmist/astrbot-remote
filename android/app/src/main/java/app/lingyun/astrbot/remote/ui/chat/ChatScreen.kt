@@ -1,5 +1,7 @@
 package app.lingyun.astrbot.remote.ui.chat
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
@@ -25,6 +27,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -42,6 +45,15 @@ fun ChatScreen(
     var picking by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf<app.lingyun.astrbot.remote.core.api.ChatSession?>(null) }
     var deleting by remember { mutableStateOf<app.lingyun.astrbot.remote.core.api.ChatSession?>(null) }
+    val context = LocalContext.current
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            val resolver = context.contentResolver
+            val bytes = runCatching { resolver.openInputStream(uri)?.use { it.readBytes() } }.getOrNull()
+            val name = uri.lastPathSegment?.substringAfterLast('/') ?: "upload"
+            if (bytes != null) viewModel.attach(bytes, name, resolver.getType(uri))
+        }
+    }
 
     LaunchedEffect(Unit) { viewModel.load() }
 
@@ -153,12 +165,32 @@ fun ChatScreen(
                     }
                 }
             }
+            state.attachment?.let { file ->
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "附件 · ${file.name}",
+                        fontSize = 10.sp,
+                        color = colors.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                        maxLines = 1,
+                    )
+                    TextButton(onClick = { viewModel.clearAttachment() }) {
+                        Text("移除", fontSize = 10.sp)
+                    }
+                }
+            }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                TextButton(onClick = { picker.launch("*/*") }, enabled = !state.uploading) {
+                    Text(if (state.uploading) "上传中" else "附件", fontSize = 12.sp)
+                }
                 OutlinedTextField(
                     value = state.draft,
                     onValueChange = viewModel::updateDraft,
@@ -320,6 +352,15 @@ private fun MessageRow(message: ChatViewModel.UiMessage, onClick: () -> Unit) {
             Spacer(Modifier.height(4.dp))
             Text(
                 text = "工具 · ${message.tools.joinToString(", ")}",
+                fontSize = 10.sp,
+                fontFamily = FontFamily.Monospace,
+                color = colors.onSurfaceVariant,
+            )
+        }
+        message.attachments.forEach { name ->
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = "附件 · $name",
                 fontSize = 10.sp,
                 fontFamily = FontFamily.Monospace,
                 color = colors.onSurfaceVariant,

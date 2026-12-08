@@ -9,6 +9,7 @@ import app.lingyun.astrbot.remote.core.api.JsonTree
 import app.lingyun.astrbot.remote.core.conn.ActiveConnection
 import app.lingyun.astrbot.remote.core.net.AstrBaseUrl
 import app.lingyun.astrbot.remote.core.net.AstrClient
+import app.lingyun.astrbot.remote.core.net.FileUploader
 import app.lingyun.astrbot.remote.core.net.PinnedTls
 import app.lingyun.astrbot.remote.core.net.SseClient
 import app.lingyun.astrbot.remote.core.profile.ProfileStore
@@ -33,6 +34,8 @@ class ChatViewModel @Inject constructor(
     private val http: OkHttpClient,
 ) : ViewModel() {
 
+    data class Attachment(val id: String, val name: String, val image: Boolean)
+
     data class UiMessage(
         val id: Long,
         val mine: Boolean,
@@ -40,6 +43,7 @@ class ChatViewModel @Inject constructor(
         val text: String,
         val reasoning: String?,
         val tools: List<String>,
+        val attachments: List<String> = emptyList(),
     )
 
     data class UiState(
@@ -55,6 +59,8 @@ class ChatViewModel @Inject constructor(
         val streamingReasoning: String = "",
         val streamingTools: List<String> = emptyList(),
         val quote: UiMessage? = null,
+        val attachment: Attachment? = null,
+        val uploading: Boolean = false,
     )
 
     private val _state = MutableStateFlow(UiState())
@@ -140,6 +146,31 @@ class ChatViewModel @Inject constructor(
         _state.update { it.copy(quote = null) }
     }
 
+    fun attach(bytes: ByteArray, name: String, mime: String?) {
+        if (_state.value.uploading) return
+        _state.update { it.copy(uploading = true, error = null) }
+        viewModelScope.launch {
+            try {
+                val profile = ActiveConnection.profile(store) ?: return@launch
+                val base = AstrBaseUrl.parse(profile.baseUrl)
+                val id = FileUploader(PinnedTls.client(http, profile.certFingerprint))
+                    .upload(base, ActiveConnection.authHeaders(profile), bytes, name, mime)
+                _state.update {
+                    it.copy(
+                        uploading = false,
+                        attachment = Attachment(id = id, name = name, image = mime?.startsWith("image") == true),
+                    )
+                }
+            } catch (e: Exception) {
+                _state.update { it.copy(uploading = false, error = e.message ?: "上传失败") }
+            }
+        }
+    }
+
+    fun clearAttachment() {
+        _state.update { it.copy(attachment = null) }
+    }
+
     fun send() {
         val current = _state.value
         val text = current.draft.trim()
@@ -154,6 +185,7 @@ class ChatViewModel @Inject constructor(
                 streamingReasoning = "",
                 streamingTools = emptyList(),
                 quote = null,
+                attachment = null,
                 error = null,
             )
         }
@@ -163,37 +195,48 @@ class ChatViewModel @Inject constructor(
             val base = runCatching { AstrBaseUrl.parse(profile.baseUrl) }.getOrNull() ?: return@launch
             val url = base.resolve("api/v1/chat")?.toString() ?: return@launch
             val quoted = current.quote
+            val attached = current.attachment
             val body = AstrClient.json.encodeToString(
                 buildJsonObject {
-                    if (quoted == null) {
-                        put("message", JsonPrimitive(text))
-                    } else {
-                        put(
-                            "message",
-                            buildJsonArray {
-                                add(
-                                    buildJsonObject {
-                                        put("type", JsonPrimitive("plain"))
-                                        put("text", JsonPrimitive(text))
-                                    },
-                                )
+                    put(
+                        "message",
+                        buildJsonArray {
+                            add(
+                                buildJsonObject {
+                                    put("type", JsonPrimitive("plain"))
+                                    put("text", JsonPrimitive(text))
+                                },
+                            )
+                            quoted?.let { q ->
                                 add(
                                     buildJsonObject {
                                         put("type", JsonPrimitive("reply"))
-                                        put("message_id", JsonPrimitive(quoted.id))
-                                        put("selected_text", JsonPrimitive(quoted.text.take(200)))
+                                        put("message_id", JsonPrimitive(q.id))
+                                        put("selected_text", JsonPrimitive(q.text.take(200)))
                                     },
                                 )
-                            },
-                        )
-                    }
+                            }
+                            attached?.let { file ->
+                                add(
+                                    buildJsonObject {
+                                        put("type", JsonPrimitive(if (file.image) "image" else "file"))
+                                        put("attachment_id", JsonPrimitive(file.id))
+                                        put("filename", JsonPrimitive(file.name))
+                                    },
+                                )
+                            }
+                        },
+                    )
                     put("session_id", JsonPrimitive(session.id))
                 },
             )
 
+            var runId: String? = null
+            val sse = SseClient(PinnedTls.client(http, profile.certFingerprint))
+            val headers = ActiveConnection.authHeaders(profile)
+
             try {
-                val sse = SseClient(PinnedTls.client(http, profile.certFingerprint))
-                sse.post(url, body, ActiveConnection.authHeaders(profile)).collect { payload ->
+                sse.post(url, body, headers).collect { payload ->
                     val frame = runCatching {
                         AstrClient.json.parseToJsonElement(payload).jsonObject
                     }.getOrNull() ?: return@collect
@@ -202,6 +245,9 @@ class ChatViewModel @Inject constructor(
                     val chain = JsonTree.stringOf(frame["chain_type"])
                     val data = frame["data"]
 
+                    if (type == "run_started") {
+                        runId = JsonTree.stringOf((data as? JsonObject)?.get("run_id")).takeIf { it.isNotBlank() }
+                    }
                     when (type) {
                         "plain" -> {
                             val chunk = JsonTree.stringOf(data)
@@ -259,7 +305,46 @@ class ChatViewModel @Inject constructor(
                     }
                 }
             } catch (e: Exception) {
-                _state.update { it.copy(error = e.message ?: "发送失败") }
+                val id = runId
+                if (id == null) {
+                    _state.update { it.copy(error = e.message ?: "发送失败") }
+                } else {
+                    runCatching {
+                        sse.get(base.resolve("api/v1/chat/runs/$id/stream")?.toString() ?: "", headers)
+                            .collect { payload ->
+                                val frame = runCatching {
+                                    AstrClient.json.parseToJsonElement(payload).jsonObject
+                                }.getOrNull() ?: return@collect
+                                val type = JsonTree.stringOf(frame["type"])
+                                val chain = JsonTree.stringOf(frame["chain_type"])
+                                when {
+                                    type == "plain" && chain != "reasoning" ->
+                                        _state.update { s -> s.copy(streaming = s.streaming + JsonTree.stringOf(frame["data"])) }
+
+                                    type == "end" -> {
+                                        val reply = _state.value.streaming
+                                        if (reply.isNotBlank()) {
+                                            _state.update { s ->
+                                                s.copy(
+                                                    messages = s.messages + UiMessage(
+                                                        id = -System.currentTimeMillis(),
+                                                        mine = false,
+                                                        sender = "Bot",
+                                                        text = reply,
+                                                        reasoning = null,
+                                                        tools = emptyList(),
+                                                    ),
+                                                )
+                                            }
+                                        }
+                                        _state.update { s -> s.copy(sending = false, streaming = "") }
+                                    }
+                                }
+                            }
+                    }.onFailure {
+                        _state.update { s -> s.copy(error = "连接中断，续传也失败了") }
+                    }
+                }
             } finally {
                 _state.update { it.copy(sending = false) }
             }
@@ -335,6 +420,17 @@ class ChatViewModel @Inject constructor(
             }
         }.flatten()
 
+        val attachments = parts.mapNotNull { part ->
+            val obj = part as? JsonObject ?: return@mapNotNull null
+            when (JsonTree.stringOf(obj["type"])) {
+                "image", "file", "record", "video" ->
+                    JsonTree.stringOf(obj["filename"]).ifBlank { JsonTree.stringOf(obj["attachment_id"]) }
+                        .takeIf { it.isNotBlank() }
+
+                else -> null
+            }
+        }
+
         return UiMessage(
             id = message.id,
             mine = JsonTree.stringOf(content["type"]) == "user",
@@ -342,6 +438,7 @@ class ChatViewModel @Inject constructor(
             text = text,
             reasoning = reasoning,
             tools = tools,
+            attachments = attachments,
         )
     }
 }
