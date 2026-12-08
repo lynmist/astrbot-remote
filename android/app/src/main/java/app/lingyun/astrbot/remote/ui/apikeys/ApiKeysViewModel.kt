@@ -3,7 +3,6 @@ package app.lingyun.astrbot.remote.ui.apikeys
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.lingyun.astrbot.remote.core.api.ApiKey
-import app.lingyun.astrbot.remote.core.api.AstrClient
 import app.lingyun.astrbot.remote.core.conn.ActiveConnection
 import app.lingyun.astrbot.remote.core.net.AstrException
 import app.lingyun.astrbot.remote.core.profile.ProfileStore

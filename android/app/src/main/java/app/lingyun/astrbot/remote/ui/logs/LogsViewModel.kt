@@ -2,10 +2,10 @@ package app.lingyun.astrbot.remote.ui.logs
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import app.lingyun.astrbot.remote.core.api.AstrClient
 import app.lingyun.astrbot.remote.core.api.LogEntry
 import app.lingyun.astrbot.remote.core.conn.ActiveConnection
 import app.lingyun.astrbot.remote.core.net.AstrBaseUrl
+import app.lingyun.astrbot.remote.core.net.AstrClient
 import app.lingyun.astrbot.remote.core.net.PinnedTls
 import app.lingyun.astrbot.remote.core.net.SseClient
 import app.lingyun.astrbot.remote.core.profile.ProfileStore
