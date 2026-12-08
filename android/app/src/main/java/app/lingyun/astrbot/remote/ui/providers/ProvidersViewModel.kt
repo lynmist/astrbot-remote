@@ -12,6 +12,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import okhttp3.OkHttpClient
 import javax.inject.Inject
 
@@ -42,6 +46,10 @@ class ProvidersViewModel @Inject constructor(
         val message: String? = null,
         val models: List<String> = emptyList(),
         val loading: Boolean = true,
+        val editing: Boolean = false,
+        val baseUrlDraft: String = "",
+        val keyDraft: String = "",
+        val enabledDraft: Boolean = true,
     )
 
     private val _state = MutableStateFlow(UiState())
@@ -94,7 +102,67 @@ class ProvidersViewModel @Inject constructor(
                 ?.filter { it.sourceId == sourceId }
                 ?: emptyList()
             _detail.update {
-                it.copy(source = source, providers = providers, loading = false)
+                it.copy(
+                    source = source,
+                    providers = providers,
+                    loading = false,
+                    editing = false,
+                    baseUrlDraft = source?.apiBase.orEmpty(),
+                    keyDraft = source?.plainKey.orEmpty(),
+                    enabledDraft = source?.enable ?: true,
+                )
+            }
+        }
+    }
+
+    fun startEditing() {
+        _detail.update { current ->
+            current.copy(
+                editing = true,
+                baseUrlDraft = current.source?.apiBase.orEmpty(),
+                keyDraft = current.source?.plainKey.orEmpty(),
+                enabledDraft = current.source?.enable ?: true,
+            )
+        }
+    }
+
+    fun cancelEditing() {
+        _detail.update { it.copy(editing = false) }
+    }
+
+    fun updateBaseUrl(value: String) = _detail.update { it.copy(baseUrlDraft = value) }
+
+    fun updateKey(value: String) = _detail.update { it.copy(keyDraft = value) }
+
+    fun updateEnabled(value: Boolean) = _detail.update { it.copy(enabledDraft = value) }
+
+    /** 只改 Base URL / Key / 启用，其余字段从原始记录原样带回。 */
+    fun saveSource() {
+        val current = _detail.value
+        val source = current.source ?: return
+        if (current.busyId == "save") return
+
+        val merged = buildJsonObject {
+            source.raw.forEach { (key, value) -> put(key, value) }
+            put("api_base", JsonPrimitive(current.baseUrlDraft.trim()))
+            put(
+                "key",
+                buildJsonArray {
+                    current.keyDraft.trim().takeIf { it.isNotEmpty() }?.let { add(JsonPrimitive(it)) }
+                },
+            )
+            put("enable", JsonPrimitive(current.enabledDraft))
+        }
+
+        viewModelScope.launch {
+            _detail.update { it.copy(busyId = "save", message = null) }
+            val api = ActiveConnection.api(store, http) ?: return@launch
+            try {
+                api.updateProviderSource(source.id, merged)
+                _detail.update { it.copy(busyId = null, message = "已保存 ${source.id}") }
+                select(source.id)
+            } catch (e: AstrException) {
+                _detail.update { it.copy(busyId = null, message = e.message ?: "保存失败") }
             }
         }
     }
@@ -149,8 +217,7 @@ class ProvidersViewModel @Inject constructor(
         }
     }
 
-    fun pullModels(source: ProviderSource) {
-        viewModelScope.launch {
+    fun pullModels(source: ProviderSource) {        viewModelScope.launch {
             _detail.update { it.copy(busyId = "models", message = null) }
             val api = ActiveConnection.api(store, http) ?: return@launch
             try {

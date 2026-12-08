@@ -115,11 +115,26 @@ class AstrApi(private val client: AstrClient) {
         scope = "provider",
     ).providers
 
-    suspend fun providerSources(): List<ProviderSource> = client.get(
-        path = "api/v1/provider-sources",
-        serializer = ProviderSourcesPayload.serializer(),
-        scope = "provider",
-    ).sources
+    suspend fun providerSources(): List<ProviderSource> = ProviderSourceParser.parse(
+        client.get(
+            path = "api/v1/provider-sources",
+            serializer = JsonElement.serializer(),
+            scope = "provider",
+        ),
+    )
+
+    /** 来源是整体替换，必须回传原始记录，否则会静默丢掉 unknown 字段。 */
+    suspend fun updateProviderSource(sourceId: String, config: JsonObject) {
+        client.put(
+            path = "api/v1/provider-sources/$sourceId",
+            body = AstrClient.json.encodeToString(
+                JsonObject.serializer(),
+                buildJsonObject { put("config", config) },
+            ),
+            serializer = JsonObject.serializer(),
+            scope = "provider",
+        )
+    }
 
     suspend fun setProviderEnabled(providerId: String, enabled: Boolean) {
         client.patch(

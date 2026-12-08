@@ -5,6 +5,7 @@ import app.lingyun.astrbot.remote.core.net.AstrBaseUrl
 import app.lingyun.astrbot.remote.core.net.AstrClient
 import app.lingyun.astrbot.remote.core.net.AstrCredential
 import app.lingyun.astrbot.remote.core.net.AstrException
+import app.lingyun.astrbot.remote.core.net.PinnedTls
 import app.lingyun.astrbot.remote.core.profile.Profile
 import app.lingyun.astrbot.remote.core.profile.ProfileStore
 import kotlinx.coroutines.flow.first
@@ -22,7 +23,13 @@ object ActiveConnection {
     suspend fun api(store: ProfileStore, http: OkHttpClient): AstrApi? {
         val profile = profile(store) ?: return null
         return try {
-            AstrApi(AstrClient(AstrBaseUrl.parse(profile.baseUrl), credential(profile), http))
+            AstrApi(
+                AstrClient(
+                    baseUrl = AstrBaseUrl.parse(profile.baseUrl),
+                    credential = credential(profile),
+                    http = PinnedTls.client(http, profile.certFingerprint),
+                ),
+            )
         } catch (e: AstrException) {
             null
         }

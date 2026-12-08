@@ -10,10 +10,12 @@ import app.lingyun.astrbot.remote.core.net.AstrBaseUrl
 import app.lingyun.astrbot.remote.core.net.AstrClient
 import app.lingyun.astrbot.remote.core.net.AstrCredential
 import app.lingyun.astrbot.remote.core.net.AstrException
+import app.lingyun.astrbot.remote.core.net.PinnedTls
 import app.lingyun.astrbot.remote.core.profile.Profile
 import app.lingyun.astrbot.remote.core.profile.ProfileCorruptedException
 import app.lingyun.astrbot.remote.core.profile.ProfileStore
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -26,6 +28,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import javax.inject.Inject
 
@@ -131,7 +134,7 @@ class ConnectionsViewModel @Inject constructor(
                 val client = AstrClient(
                     baseUrl = AstrBaseUrl.parse(profile.baseUrl),
                     credential = AstrCredential.None,
-                    http = http,
+                    http = PinnedTls.client(http, profile.certFingerprint),
                 )
                 val session = AuthApi(client).login(
                     username = username.trim(),
@@ -160,6 +163,30 @@ class ConnectionsViewModel @Inject constructor(
         message.value = null
     }
 
+    /** 读取一次对端证书指纹，交给编辑页写进 draft，保存后生效。 */
+    fun trustCertificate(profile: Profile, onFingerprint: (String) -> Unit) {
+        viewModelScope.launch {
+            busy.value = true
+            message.value = null
+            try {
+                val base = AstrBaseUrl.parse(profile.baseUrl)
+                if (base.scheme != "https") {
+                    message.value = "只有 https 地址需要证书"
+                    return@launch
+                }
+                val fingerprint = withContext(Dispatchers.IO) {
+                    PinnedTls.fetchFingerprint(base.host, base.port)
+                }
+                onFingerprint(fingerprint)
+                message.value = "已读取证书指纹，保存后生效"
+            } catch (e: Exception) {
+                message.value = e.message ?: "读取证书失败"
+            } finally {
+                busy.value = false
+            }
+        }
+    }
+
     private suspend fun probe(profile: Profile): ProbeResult {
         val first = runProbe(profile)
         if (!shouldRenew(profile, first)) return first
@@ -182,7 +209,7 @@ class ConnectionsViewModel @Inject constructor(
         val client = AstrClient(
             baseUrl = AstrBaseUrl.parse(profile.baseUrl),
             credential = AstrCredential.None,
-            http = http,
+            http = PinnedTls.client(http, profile.certFingerprint),
         )
         val session = AuthApi(client).login(
             username = profile.adminUsername!!,
@@ -205,7 +232,7 @@ class ConnectionsViewModel @Inject constructor(
         val client = AstrClient(
             baseUrl = AstrBaseUrl.parse(profile.baseUrl),
             credential = credential,
-            http = http,
+            http = PinnedTls.client(http, profile.certFingerprint),
         )
         ConnectionProbe.run(AstrApi(client))
     } catch (e: AstrException) {

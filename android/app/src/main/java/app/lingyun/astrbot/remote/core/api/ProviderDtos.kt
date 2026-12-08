@@ -46,8 +46,41 @@ data class ProviderSource(
     @SerialName("api_base") val apiBase: String? = null,
     val key: JsonElement? = null,
     val enable: Boolean = true,
+    /** 原始记录，编辑时整份回写，避免丢掉 custom_headers / proxy / timeout。 */
+    val raw: JsonObject = JsonObject(emptyMap()),
 ) {
     val maskedKey: String get() = maskSecret(key)
+
+    val plainKey: String
+        get() = when (val element = key) {
+            is JsonArray -> (element.firstOrNull() as? JsonPrimitive)?.content.orEmpty()
+            is JsonPrimitive -> element.content
+            else -> ""
+        }
+}
+
+object ProviderSourceParser {
+
+    fun parse(element: JsonElement): List<ProviderSource> {
+        val array = when (element) {
+            is JsonArray -> element
+            is JsonObject -> element["provider_sources"] as? JsonArray ?: JsonArray(emptyList())
+            else -> JsonArray(emptyList())
+        }
+        return array.mapNotNull { item ->
+            val obj = item as? JsonObject ?: return@mapNotNull null
+            ProviderSource(
+                id = JsonTree.stringOf(obj["id"]),
+                provider = JsonTree.stringOf(obj["provider"]),
+                type = JsonTree.stringOf(obj["type"]),
+                providerType = JsonTree.stringOf(obj["provider_type"]).takeIf { it.isNotBlank() },
+                apiBase = JsonTree.stringOf(obj["api_base"]).takeIf { it.isNotBlank() },
+                key = obj["key"],
+                enable = (obj["enable"] as? JsonPrimitive)?.content?.toBooleanStrictOrNull() ?: true,
+                raw = obj,
+            )
+        }
+    }
 }
 
 /** `GET /provider-sources/{id}/models`：models 是裸字符串数组，没有 id/name/启用状态。 */

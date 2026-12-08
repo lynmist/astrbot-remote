@@ -10,6 +10,7 @@ import app.lingyun.astrbot.remote.core.net.AstrBaseUrl
 import app.lingyun.astrbot.remote.core.net.AstrClient
 import app.lingyun.astrbot.remote.core.net.AstrCredential
 import app.lingyun.astrbot.remote.core.net.AstrException
+import app.lingyun.astrbot.remote.core.net.PinnedTls
 import app.lingyun.astrbot.remote.core.profile.ProfileStore
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -139,7 +140,13 @@ class AdaptersViewModel @Inject constructor(
             else -> AstrCredential.None
         }
         return try {
-            AstrApi(AstrClient(AstrBaseUrl.parse(profile.baseUrl), credential, http))
+            AstrApi(
+                AstrClient(
+                    AstrBaseUrl.parse(profile.baseUrl),
+                    credential,
+                    PinnedTls.client(http, profile.certFingerprint),
+                ),
+            )
         } catch (e: AstrException) {
             null
         }

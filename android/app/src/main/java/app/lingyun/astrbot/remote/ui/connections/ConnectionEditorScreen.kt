@@ -141,6 +141,47 @@ fun ConnectionEditorScreen(
         Spacer(Modifier.height(8.dp))
 
         Text(
+            text = "服务器证书",
+            fontSize = 10.sp,
+            letterSpacing = 1.6.sp,
+            fontFamily = FontFamily.Monospace,
+            color = colors.onSurfaceVariant,
+        )
+        Text(
+            text = app.lingyun.astrbot.remote.core.net.PinnedTls.mask(current.certFingerprint),
+            fontSize = 11.sp,
+            fontFamily = FontFamily.Monospace,
+            color = colors.onBackground,
+        )
+        Row {
+            TextButton(
+                onClick = {
+                    viewModel.trustCertificate(current) { fingerprint ->
+                        draft = current.copy(certFingerprint = fingerprint)
+                    }
+                },
+                enabled = !state.busy,
+            ) {
+                Text("信任当前证书", fontSize = 11.sp)
+            }
+            if (current.certFingerprint != null) {
+                TextButton(onClick = { draft = current.copy(certFingerprint = null) }) {
+                    Text("清除", fontSize = 11.sp, color = colors.error)
+                }
+            }
+        }
+        Text(
+            text = "只对这台服务器生效；固定的是证书指纹，不是关掉校验。保存后生效。",
+            fontSize = 10.sp,
+            lineHeight = 14.sp,
+            color = colors.onSurfaceVariant,
+        )
+
+        Spacer(Modifier.height(8.dp))
+        HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.45f))
+        Spacer(Modifier.height(8.dp))
+
+        Text(
             text = "管理员会话",
             fontSize = 10.sp,
             letterSpacing = 1.6.sp,

@@ -8,6 +8,7 @@ import app.lingyun.astrbot.remote.core.net.AstrBaseUrl
 import app.lingyun.astrbot.remote.core.net.AstrClient
 import app.lingyun.astrbot.remote.core.net.AstrCredential
 import app.lingyun.astrbot.remote.core.net.AstrException
+import app.lingyun.astrbot.remote.core.net.PinnedTls
 import app.lingyun.astrbot.remote.core.profile.ProfileStore
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -61,7 +62,13 @@ class DeckViewModel @Inject constructor(
             }
 
             val api = try {
-                AstrApi(AstrClient(AstrBaseUrl.parse(profile.baseUrl), credential, http))
+                AstrApi(
+                    AstrClient(
+                        AstrBaseUrl.parse(profile.baseUrl),
+                        credential,
+                        PinnedTls.client(http, profile.certFingerprint),
+                    ),
+                )
             } catch (e: AstrException) {
                 _state.update { it.copy(loading = false, error = "地址无效") }
                 return@launch

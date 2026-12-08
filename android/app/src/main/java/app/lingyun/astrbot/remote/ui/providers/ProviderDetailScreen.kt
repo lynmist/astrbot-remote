@@ -12,6 +12,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -21,6 +22,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -71,22 +73,63 @@ fun ProviderDetailScreen(
         Spacer(Modifier.height(20.dp))
 
         if (source != null) {
-            InfoRow("Base URL", source.apiBase ?: "未设置")
-            InfoRow("API Key", source.maskedKey)
-            InfoRow("状态", if (source.enable) "启用" else "停用")
-            Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(
-                    onClick = { viewModel.pullModels(source) },
-                    enabled = detail.busyId != "models",
-                ) {
-                    Text(
-                        text = if (detail.busyId == "models") "拉取中…" else "拉取模型",
-                        fontSize = 12.sp,
-                    )
+            if (detail.editing) {
+                OutlinedTextField(
+                    value = detail.baseUrlDraft,
+                    onValueChange = viewModel::updateBaseUrl,
+                    label = { Text("Base URL") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = detail.keyDraft,
+                    onValueChange = viewModel::updateKey,
+                    label = { Text("API Key") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(6.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("启用", fontSize = 12.sp, color = colors.onBackground, modifier = Modifier.weight(1f))
+                    Switch(checked = detail.enabledDraft, onCheckedChange = viewModel::updateEnabled)
                 }
-                TextButton(onClick = { viewModel.select(sourceId) }) {
-                    Text(text = "重新读取", fontSize = 12.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = { viewModel.saveSource() }, enabled = detail.busyId != "save") {
+                        Text(if (detail.busyId == "save") "保存中…" else "保存", fontSize = 12.sp)
+                    }
+                    TextButton(onClick = { viewModel.cancelEditing() }) {
+                        Text("取消", fontSize = 12.sp)
+                    }
+                }
+                Text(
+                    text = "只回写 api_base / key / enable，其余字段（custom_headers、proxy、timeout）原样保留。",
+                    fontSize = 10.sp,
+                    lineHeight = 14.sp,
+                    color = colors.onSurfaceVariant,
+                )
+            } else {
+                InfoRow("Base URL", source.apiBase ?: "未设置")
+                InfoRow("API Key", source.maskedKey)
+                InfoRow("状态", if (source.enable) "启用" else "停用")
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = { viewModel.startEditing() }) {
+                        Text(text = "编辑", fontSize = 12.sp)
+                    }
+                    TextButton(
+                        onClick = { viewModel.pullModels(source) },
+                        enabled = detail.busyId != "models",
+                    ) {
+                        Text(
+                            text = if (detail.busyId == "models") "拉取中…" else "拉取模型",
+                            fontSize = 12.sp,
+                        )
+                    }
+                    TextButton(onClick = { viewModel.select(sourceId) }) {
+                        Text(text = "重新读取", fontSize = 12.sp)
+                    }
                 }
             }
             HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.45f))

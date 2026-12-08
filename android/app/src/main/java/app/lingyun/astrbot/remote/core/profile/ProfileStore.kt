@@ -24,6 +24,8 @@ data class Profile(
     val jwt: String? = null,
     val jwtExpiresAt: Long? = null,
     val trustedDevice: Boolean = false,
+    /** 自签名证书的 SHA-256 指纹；为空表示走系统默认校验。 */
+    val certFingerprint: String? = null,
 ) {
     val hasApiKey: Boolean get() = !apiKey.isNullOrBlank()
 
