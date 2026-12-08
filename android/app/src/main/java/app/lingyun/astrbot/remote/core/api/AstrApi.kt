@@ -342,6 +342,26 @@ class AstrApi(private val client: AstrClient) {
         )
     }
 
+    suspend fun renameChatSession(sessionId: String, name: String) {
+        client.patch(
+            path = "api/v1/chat/sessions/$sessionId",
+            body = AstrClient.json.encodeToString(
+                JsonObject.serializer(),
+                buildJsonObject { put("display_name", JsonPrimitive(name)) },
+            ),
+            serializer = JsonObject.serializer(),
+            scope = "chat",
+        )
+    }
+
+    suspend fun deleteChatSession(sessionId: String) {
+        client.delete(
+            path = "api/v1/chat/sessions/$sessionId",
+            serializer = JsonObject.serializer(),
+            scope = "chat",
+        )
+    }
+
     /** 市场接口直接返回 registry 原始 JSON，筛选只能客户端自己做。 */
     suspend fun marketRaw(): JsonElement = client.get(
         path = "api/v1/plugins/market",

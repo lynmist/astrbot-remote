@@ -244,6 +244,35 @@ class ChatViewModel @Inject constructor(
         }
     }
 
+    fun rename(session: ChatSession, name: String) {
+        val value = name.trim()
+        if (value.isBlank()) return
+        viewModelScope.launch {
+            val api = ActiveConnection.api(store, http) ?: return@launch
+            runCatching { api.renameChatSession(session.id, value) }
+                .onSuccess { refresh() }
+                .onFailure { error -> _state.update { it.copy(error = error.message ?: "重命名失败") } }
+        }
+    }
+
+    fun delete(session: ChatSession) {
+        viewModelScope.launch {
+            val api = ActiveConnection.api(store, http) ?: return@launch
+            runCatching { api.deleteChatSession(session.id) }
+                .onSuccess {
+                    _state.update {
+                        it.copy(
+                            sessions = it.sessions.filterNot { s -> s.id == session.id },
+                            activeSession = null,
+                            messages = emptyList(),
+                        )
+                    }
+                    refresh()
+                }
+                .onFailure { error -> _state.update { it.copy(error = error.message ?: "删除失败") } }
+        }
+    }
+
     private fun parse(message: ChatMessage): UiMessage {
         val content = message.content
         val parts = (content["message"] as? JsonArray).orEmpty()

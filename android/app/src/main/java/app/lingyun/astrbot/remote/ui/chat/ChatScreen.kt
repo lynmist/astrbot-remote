@@ -39,6 +39,8 @@ fun ChatScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val colors = MaterialTheme.colorScheme
     var picking by remember { mutableStateOf(false) }
+    var renaming by remember { mutableStateOf<app.lingyun.astrbot.remote.core.api.ChatSession?>(null) }
+    var deleting by remember { mutableStateOf<app.lingyun.astrbot.remote.core.api.ChatSession?>(null) }
 
     LaunchedEffect(Unit) { viewModel.load() }
 
@@ -182,6 +184,14 @@ fun ChatScreen(
                                     fontFamily = FontFamily.Monospace,
                                     color = colors.onSurfaceVariant,
                                 )
+                                Row {
+                                    TextButton(onClick = { picking = false; renaming = session }) {
+                                        Text("重命名", fontSize = 10.sp)
+                                    }
+                                    TextButton(onClick = { picking = false; deleting = session }) {
+                                        Text("删除", fontSize = 10.sp, color = colors.error)
+                                    }
+                                }
                             }
                         }
                     }
@@ -190,6 +200,47 @@ fun ChatScreen(
             confirmButton = {
                 TextButton(onClick = { picking = false }) { Text("取消") }
             },
+        )
+    }
+
+    renaming?.let { session ->
+        var name by remember(session.id) { mutableStateOf(session.displayName.orEmpty()) }
+        AlertDialog(
+            onDismissRequest = { renaming = null },
+            title = { Text("重命名会话") },
+            text = {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("名称") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val target = session
+                    renaming = null
+                    viewModel.rename(target, name)
+                }) { Text("保存") }
+            },
+            dismissButton = { TextButton(onClick = { renaming = null }) { Text("取消") } },
+        )
+    }
+
+    deleting?.let { session ->
+        AlertDialog(
+            onDismissRequest = { deleting = null },
+            title = { Text("删除会话？") },
+            text = { Text("${session.title} 的消息会一起删掉，无法恢复。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    val target = session
+                    deleting = null
+                    viewModel.delete(target)
+                }) { Text("删除") }
+            },
+            dismissButton = { TextButton(onClick = { deleting = null }) { Text("取消") } },
         )
     }
 }
