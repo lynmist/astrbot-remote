@@ -40,4 +40,10 @@ object ActiveConnection {
         profile.hasApiKey -> AstrCredential.ApiKey(profile.apiKey!!)
         else -> AstrCredential.None
     }
+
+    fun authHeaders(profile: Profile): Map<String, String> = when {
+        profile.hasAdmin -> mapOf("Cookie" to "${AstrClient.JWT_COOKIE}=${profile.jwt}")
+        profile.hasApiKey -> mapOf("X-API-Key" to profile.apiKey!!)
+        else -> emptyMap()
+    }
 }

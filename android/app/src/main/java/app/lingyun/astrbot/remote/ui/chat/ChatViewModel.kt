@@ -7,14 +7,22 @@ import app.lingyun.astrbot.remote.core.api.ChatMessage
 import app.lingyun.astrbot.remote.core.api.ChatSession
 import app.lingyun.astrbot.remote.core.api.JsonTree
 import app.lingyun.astrbot.remote.core.conn.ActiveConnection
+import app.lingyun.astrbot.remote.core.net.AstrBaseUrl
+import app.lingyun.astrbot.remote.core.net.AstrClient
+import app.lingyun.astrbot.remote.core.net.PinnedTls
+import app.lingyun.astrbot.remote.core.net.SseClient
 import app.lingyun.astrbot.remote.core.profile.ProfileStore
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
 import okhttp3.OkHttpClient
 import javax.inject.Inject
 
@@ -40,6 +48,10 @@ class ChatViewModel @Inject constructor(
         val loading: Boolean = true,
         val locked: Boolean = false,
         val error: String? = null,
+        val draft: String = "",
+        val sending: Boolean = false,
+        val streaming: String = "",
+        val streamingReasoning: String = "",
     )
 
     private val _state = MutableStateFlow(UiState())
@@ -110,6 +122,86 @@ class ChatViewModel @Inject constructor(
                 error = null,
                 messages = detail.history.map(::parse),
             )
+        }
+    }
+
+    fun updateDraft(value: String) {
+        _state.update { it.copy(draft = value) }
+    }
+
+    fun send() {
+        val current = _state.value
+        val text = current.draft.trim()
+        val session = current.activeSession ?: return
+        if (text.isEmpty() || current.sending) return
+
+        _state.update {
+            it.copy(draft = "", sending = true, streaming = "", streamingReasoning = "", error = null)
+        }
+
+        viewModelScope.launch {
+            val profile = ActiveConnection.profile(store) ?: return@launch
+            val base = runCatching { AstrBaseUrl.parse(profile.baseUrl) }.getOrNull() ?: return@launch
+            val url = base.resolve("api/v1/chat")?.toString() ?: return@launch
+            val body = AstrClient.json.encodeToString(
+                buildJsonObject {
+                    put("message", JsonPrimitive(text))
+                    put("session_id", JsonPrimitive(session.id))
+                },
+            )
+
+            try {
+                val sse = SseClient(PinnedTls.client(http, profile.certFingerprint))
+                sse.post(url, body, ActiveConnection.authHeaders(profile)).collect { payload ->
+                    val frame = runCatching {
+                        AstrClient.json.parseToJsonElement(payload).jsonObject
+                    }.getOrNull() ?: return@collect
+
+                    val type = JsonTree.stringOf(frame["type"])
+                    val chain = JsonTree.stringOf(frame["chain_type"])
+                    val data = frame["data"]
+
+                    when (type) {
+                        "plain" -> {
+                            val chunk = JsonTree.stringOf(data)
+                            if (chain == "reasoning") {
+                                _state.update { it.copy(streamingReasoning = it.streamingReasoning + chunk) }
+                            } else {
+                                _state.update { it.copy(streaming = it.streaming + chunk) }
+                            }
+                        }
+
+                        "end" -> {
+                            val reply = _state.value.streaming
+                            val reasoning = _state.value.streamingReasoning.takeIf { it.isNotBlank() }
+                            if (reply.isNotBlank()) {
+                                _state.update { state ->
+                                    state.copy(
+                                        messages = state.messages + UiMessage(
+                                            id = -System.currentTimeMillis(),
+                                            mine = false,
+                                            sender = "Bot",
+                                            text = reply,
+                                            reasoning = reasoning,
+                                            tools = emptyList(),
+                                        ),
+                                    )
+                                }
+                            }
+                            _state.update { it.copy(sending = false, streaming = "", streamingReasoning = "") }
+                        }
+
+                        "error" -> {
+                            val message = runCatching { JsonTree.stringOf((data as JsonObject)["message"]) }.getOrNull()
+                            _state.update { it.copy(error = message ?: "生成失败") }
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                _state.update { it.copy(error = e.message ?: "发送失败") }
+            } finally {
+                _state.update { it.copy(sending = false) }
+            }
         }
     }
 

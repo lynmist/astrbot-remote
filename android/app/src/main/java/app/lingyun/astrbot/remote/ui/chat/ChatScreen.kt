@@ -13,6 +13,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -95,11 +96,53 @@ fun ChatScreen(
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
             )
 
-            else -> LazyColumn(modifier = Modifier.fillMaxSize()) {
+            else -> LazyColumn(modifier = Modifier.weight(1f)) {
                 items(items = state.messages, key = { it.id }) { message ->
                     MessageRow(message)
                 }
-                item { Spacer(Modifier.height(24.dp)) }
+                if (state.streaming.isNotBlank()) {
+                    item {
+                        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp)) {
+                            Text(
+                                text = "Bot · 生成中",
+                                fontSize = 10.sp,
+                                fontFamily = FontFamily.Monospace,
+                                color = colors.onSurfaceVariant,
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = state.streaming,
+                                fontSize = 14.sp,
+                                lineHeight = 21.sp,
+                                color = colors.onBackground,
+                            )
+                        }
+                    }
+                }
+                item { Spacer(Modifier.height(16.dp)) }
+            }
+        }
+
+        if (!state.locked) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                OutlinedTextField(
+                    value = state.draft,
+                    onValueChange = viewModel::updateDraft,
+                    placeholder = { Text("发消息…", fontSize = 12.sp) },
+                    maxLines = 4,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(
+                    onClick = { viewModel.send() },
+                    enabled = state.draft.isNotBlank() && !state.sending,
+                ) {
+                    Text(if (state.sending) "生成中" else "发送", fontSize = 12.sp)
+                }
             }
         }
     }
