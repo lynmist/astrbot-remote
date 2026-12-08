@@ -1,0 +1,99 @@
+# M4–M6 缺口清单
+
+截至 2026-12-08，对应提交：
+
+- M4 聊天收尾：`1e329b7`（对话配置、IM 推送、历史图片）
+- M2/M3 遗留：`b597d98` + `f041822`（CI 绿，run 48097386784）
+- 已完成能力以 `android/README.md` 的路线为准，本文只写「还没做 / 有坑 / 下次从哪接」
+
+| 里程碑 | 状态 | 一句话 |
+|---|---|---|
+| M4 聊天 | 可用但有深度缺口 | 会话/历史/发送/流式/停止/续传/附件/引用/配置/图片都通了；编辑、重新生成、线程、项目未接 |
+| M4.5 消息推送 | 可用 | 管理页 09，`/im/bots` + `/im/messages` |
+| M5 系统页 | 未开始 | 更新、备份、日志、定时任务、知识库、系统配置、命令、API Key、会话管理、对话记录 |
+| M6 WebView / 通知 | 未开始 | 插件页面、交互卡片、通知 |
+| 发布 | 未开始 | 只有 debug APK，不能覆盖升级 |
+
+## M4：聊天页还没接
+
+接口都在 AstrBot 4.30.3 的 `dashboard/api/chat.py`，scope 全是 `chat`。
+
+| 功能 | 端点 | 现状 | 备注 |
+|---|---|---|---|
+| 编辑已发消息 | `PATCH /chat/sessions/{sid}/messages/{mid}`，body `{content}` | 未接 | 只有 `can_edit` 的 user 消息；content 要整份回传 |
+| 重新生成 | `POST /chat/sessions/{sid}/messages/{mid}/regenerate`，SSE | 未接 | body 是 `ChatFlags`；流处理可直接复用 `send()`，同样要抓 `run_id` 续传 |
+| 线程（选中文字开侧聊） | `POST /chat/threads`、`GET/DELETE /chat/threads/{id}`、`POST /chat/threads/{id}/messages` | 未接 | 线程不进会话列表；发送路线和主会话不同（无 `session_id`） |
+| 批量删除会话 | `POST /chat/sessions/batch-delete`，body `{session_ids}` | 未接 | 需要会话多选模式 |
+| ChatUI 项目 | `/chat/projects` CRUD、`workspace/files`、绑定/解绑会话 | 未接 | 建议独立页面，别塞进聊天页 |
+| 语音转写 | `POST /chat/transcriptions`，multipart `file` + `provider_id` | 未接 | **JWT only**；需要录音权限与音频上传 |
+| 分片上传 | `/files/upload/{init,chunk,complete,abort,status}` | 未接 | 现在单次 multipart；512 MB 上限以内够用 |
+| 历史分页 | 详情接口的 `has_more` / `page` / `page_size` | 未接 | 现在固定 `page_size=200`，长会话会截断 |
+| 交互卡片 | `content.message[]` 里的 `view` / `actionrow`，回调 `POST /chat/views/{id}/actions`、`GET .../actions/{interaction_id}` | 未接 | 和 M6 的插件 WebView 同一档 |
+| TTS / 音频帧 | SSE 的 `audio_chunk` | 忽略 | 需要播放器与音频焦点管理 |
+
+### M4 已知限制（不是 bug）
+
+- 聊天必须管理员会话：API Key 身份是 `api_key:<id>`，读自己的会话会 `Permission denied`。
+- 配置选择按会话存在服务端；切会话时客户端回到「不发 `config_id`」，避免误改别的会话路由；点「默认配置」才显式发 `default` 删路由。
+- 图片只渲染历史里的 `image` part；流式帧里的 `image` 事件、`audio_chunk`、`view` 都没处理。
+- 单附件、单引用；不支持多选和批量转发。
+- 断线续传只在发送中断且已拿到 `run_id` 时触发；重连后不会自动补齐历史。
+- 图片按 1440px 长边降采样、32 MB 字节级缓存；超大图会显示失败而不是崩。
+
+## M5：系统页（接口已探明，全部未接）
+
+鉴权记号：`system` / `config` / `data` / `kb` / `tool` 是 scope；带 `JWT` 的只能管理员会话。
+
+| 分组 | 端点 | 鉴权 | 备注 |
+|---|---|---|---|
+| 更新 | `GET /updates/check`、`/updates/releases`、`GET /updates/progress/{task_id}`、`POST /updates/core`、`/updates/dashboard`、`POST /pip/install` | system + JWT | 长任务，提交后用 `task_id` 轮询；dashboard 更新会重启面板 |
+| 备份 | `GET/POST /backups`、`/backups/upload/{init,chunk,complete,abort,status}`、`GET/PATCH/DELETE /backups/{name}`、`POST /backups/{name}/check`、`/import`、`GET /backups/tasks/{id}` | system + JWT | 导入会覆盖数据，必须二次确认；文件名是路径参数 |
+| 日志 | `GET /logs/history`、`/logs/live`、`/logs/export`、`GET/PUT /trace/settings`、`GET /trace/history`、`/trace/{id}` | system + JWT | live 可能是流式，先确认响应类型；导出是大文本 |
+| 定时任务 | `GET/POST /cron/jobs`、`PATCH/DELETE /cron/jobs/{id}`、`POST /cron/jobs/{id}/run` | system + JWT | job 的 payload 是自由结构；cron 表达式校验在服务端 |
+| 知识库 | `/knowledge-bases` CRUD、`/{id}/documents`（上传/导入/URL 导入/删除）、`/{id}/chunks`、`/{id}/retrieve`、`/tasks/{id}` | kb + JWT | API Key 没有 kb scope，必须管理员；文档处理是异步任务 |
+| 系统配置 | `GET /system-config`、`/schema`、`/runtime`、`/config-profiles` CRUD、`/config-routes` CRUD | config | 动态表单，结构比插件配置更大；`config-routes` 是 umo → 配置档 |
+| 命令 | `GET /commands`、`/commands/conflicts`、`PATCH /commands/{command_id}` | tool | command_id 含路径，注意编码；改的是启用/别名/权限 |
+| API Key | `GET/POST /api-keys`、`POST /api-keys/{id}/revoke`、`DELETE /api-keys/{id}` | system + JWT | 新建只返回一次明文 key，界面必须提示「只显示一次」 |
+| 会话管理 | `GET /sessions/active-umos`、`/senders`、`/rules`、`/overrides`、`GET/POST /session-groups` | data | 规则与分组都是服务端结构，别在客户端造 schema |
+| 对话记录 | `GET /conversations`、`/filter-options`、`/export`、`/batch-delete`、`PUT /{id}/messages`、`GET/PATCH/DELETE /{id}` | data | 与聊天页不同源（这是 WebChat/平台历史），导出用 POST |
+| T2I 模板 | `/t2i/templates` CRUD、`/t2i/templates/active`、`reset` | config | 模板是 HTML + 变量，编辑体验接近代码编辑器 |
+| Agent 配置 | `/agent-configs` CRUD、`/agent-runtimes` | config | runtime 列表由服务端给，表单按 runtime 变化 |
+
+## M6：WebView 与发布
+
+- 插件页面：`GET /plugins/{id}/views` 列入口，`/plugins/{id}/views/{name}` 取 HTML；消息里的 `view`/`actionrow` 交互复用同一套桥接（回调 `/chat/views/{id}/actions`）。
+- 通知：新消息、长任务完成、定时任务失败。需要 `POST_NOTIFICATIONS` 权限和前台服务/WorkManager 轮询，别用常驻 WebSocket。
+- 签名与发布：release keystore、`versionCode` 递增策略、GitHub Release 上传 APK + 变更说明。**当前 debug 签名每次构建不同，装上去就没法覆盖升级**，这是最该先修的。
+
+## 跨模块工程债
+
+- `AstrApi` 已 413 行，按域拆成 `ChatApi` / `PluginApi` / `ProviderApi` 等，`AstrClient` 只留传输。
+- 52 个单测只覆盖网络层与解析；本批新增的 10+ 端点（provider 来源、MCP、persona 文件夹、skills、IM）还没有 MockWebServer 测试。
+- 无离线缓存：断网就是空列表 + 一行错误。
+- 错误只有文字，没有重试按钮；401/403/网络错误只在文案上区分。
+- 列表没有下拉刷新和分页；长列表（人格、对话记录）会一次拉完。
+- 市场分类 i18n 未做（用 registry 的 `display_name`）。
+- 提供商「模型条目」本身不能增删改（`POST/PUT/DELETE /providers`），只能改来源和启停。
+- 人格只能平铺一层文件夹，不能建子文件夹，也没有 `POST /personas/reorder` 排序。
+- Skills 只能启停；安装（`POST /skills`）、删除、文件读写、neo 候选/发布未接。
+- 适配器测试按钮仍不做：4.30.3 的 `POST /bots/{id}/test` 固定返回 `unsupported`。
+
+## 本批契约备忘（踩过的坑）
+
+1. `config_id:"default"` 是**删路由**，不是空操作；不发 `config_id` 才表示沿用。
+2. `umo` = `platform_id:GroupMessage|FriendMessage|OtherMessage:session_id`；`/im/bots` 读的是配置，离线平台也会出现，发送时才校验在跑。
+3. `GET /files/{id}/content` 返回**裸字节**，不走 JSON 信封，必须自己带凭据和证书固定 client。
+4. MCP 服务端字段叫 `active`（不是 `enabled`）；创建 body 平铺服务器字段；更新用 `oldName` 定位，改名同时给 `name`。
+5. provider source 创建时 `config.id` 必填；删除走 `DELETE /provider-sources/by-id?source_id=`。
+6. `DELETE /bots/{bot_id}?cleanup=a&cleanup=b` 是**重复 query 参数**，不是逗号数组。
+7. skills 启停：`PATCH /skills/by-name`，body `{skill_name, enabled}`。
+8. persona 移动：`POST /personas/move`，body `{persona_id, folder_id}`，`folder_id:null` 表示未分组；文件夹列表字段是 `folder_id/name/parent_id`。
+
+## 建议顺序
+
+1. **release 签名 + 首个 GitHub Release**（升级链路现在断的）
+2. M5 的日志、更新（只读/低风险，运维最高频）
+3. M5 的定时任务、系统配置
+4. 知识库、备份、对话记录（写操作多，放最后）
+5. M4 深度：编辑/重新生成 → 线程 → 项目
+6. 工程债穿插：拆 `AstrApi`，给新端点补测试
