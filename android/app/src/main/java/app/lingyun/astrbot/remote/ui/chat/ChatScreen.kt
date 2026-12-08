@@ -1,6 +1,7 @@
 package app.lingyun.astrbot.remote.ui.chat
 
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -275,12 +276,23 @@ private fun MessageRow(message: ChatViewModel.UiMessage) {
             )
         }
         message.reasoning?.let { reasoning ->
+            var expanded by remember(message.id) { mutableStateOf(false) }
             Spacer(Modifier.height(4.dp))
             Text(
-                text = "思考 · ${reasoning.length} 字",
+                text = if (expanded) "收起思考" else "思考 · ${reasoning.length} 字",
                 fontSize = 10.sp,
                 color = colors.onSurfaceVariant,
+                modifier = Modifier.clickable { expanded = !expanded },
             )
+            if (expanded) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = reasoning,
+                    fontSize = 11.sp,
+                    lineHeight = 16.sp,
+                    color = colors.onSurfaceVariant,
+                )
+            }
         }
         if (message.tools.isNotEmpty()) {
             Spacer(Modifier.height(4.dp))
