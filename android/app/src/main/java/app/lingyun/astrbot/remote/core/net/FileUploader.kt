@@ -59,8 +59,9 @@ class FileUploader(private val http: OkHttpClient) {
                     (payload["message"] as? kotlinx.serialization.json.JsonPrimitive)?.content ?: "上传失败",
                 )
             }
-            val data = payload["data"].jsonObject
-            data["attachment_id"].jsonPrimitive.content.takeIf { it.isNotBlank() }
+            val data = payload["data"]?.jsonObject
+                ?: throw AstrException.Decode(IllegalStateException("上传返回缺少 data"))
+            data["attachment_id"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() }
                 ?: throw AstrException.Decode(IllegalStateException("缺少 attachment_id"))
         }
     }
