@@ -16,10 +16,20 @@ import java.util.concurrent.TimeUnit
  */
 class SseClient(private val http: OkHttpClient) {
 
-    fun post(url: String, body: String, headers: Map<String, String>): Flow<String> = flow {
-        val request = Request.Builder()
-            .url(url)
-            .post(body.toRequestBody(JSON))
+    fun post(url: String, body: String, headers: Map<String, String>): Flow<String> =
+        stream(
+            Request.Builder()
+                .url(url)
+                .post(body.toRequestBody(JSON)),
+            headers,
+        )
+
+    /** 断线续传用：`GET /chat/runs/{run_id}/stream`。 */
+    fun get(url: String, headers: Map<String, String>): Flow<String> =
+        stream(Request.Builder().url(url).get(), headers)
+
+    private fun stream(builder: Request.Builder, headers: Map<String, String>): Flow<String> = flow {
+        val request = builder
             .header("Accept", "text/event-stream")
             .header("Cache-Control", "no-cache")
             .apply { headers.forEach { (name, value) -> header(name, value) } }

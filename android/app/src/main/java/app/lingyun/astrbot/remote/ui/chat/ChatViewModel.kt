@@ -21,6 +21,7 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import okhttp3.OkHttpClient
@@ -53,6 +54,7 @@ class ChatViewModel @Inject constructor(
         val streaming: String = "",
         val streamingReasoning: String = "",
         val streamingTools: List<String> = emptyList(),
+        val quote: UiMessage? = null,
     )
 
     private val _state = MutableStateFlow(UiState())
@@ -130,6 +132,14 @@ class ChatViewModel @Inject constructor(
         _state.update { it.copy(draft = value) }
     }
 
+    fun quote(message: UiMessage) {
+        _state.update { it.copy(quote = message) }
+    }
+
+    fun clearQuote() {
+        _state.update { it.copy(quote = null) }
+    }
+
     fun send() {
         val current = _state.value
         val text = current.draft.trim()
@@ -143,6 +153,7 @@ class ChatViewModel @Inject constructor(
                 streaming = "",
                 streamingReasoning = "",
                 streamingTools = emptyList(),
+                quote = null,
                 error = null,
             )
         }
@@ -151,9 +162,31 @@ class ChatViewModel @Inject constructor(
             val profile = ActiveConnection.profile(store) ?: return@launch
             val base = runCatching { AstrBaseUrl.parse(profile.baseUrl) }.getOrNull() ?: return@launch
             val url = base.resolve("api/v1/chat")?.toString() ?: return@launch
+            val quoted = current.quote
             val body = AstrClient.json.encodeToString(
                 buildJsonObject {
-                    put("message", JsonPrimitive(text))
+                    if (quoted == null) {
+                        put("message", JsonPrimitive(text))
+                    } else {
+                        put(
+                            "message",
+                            buildJsonArray {
+                                add(
+                                    buildJsonObject {
+                                        put("type", JsonPrimitive("plain"))
+                                        put("text", JsonPrimitive(text))
+                                    },
+                                )
+                                add(
+                                    buildJsonObject {
+                                        put("type", JsonPrimitive("reply"))
+                                        put("message_id", JsonPrimitive(quoted.id))
+                                        put("selected_text", JsonPrimitive(quoted.text.take(200)))
+                                    },
+                                )
+                            },
+                        )
+                    }
                     put("session_id", JsonPrimitive(session.id))
                 },
             )

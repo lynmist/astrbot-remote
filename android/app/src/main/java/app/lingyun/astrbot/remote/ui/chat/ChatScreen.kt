@@ -101,7 +101,7 @@ fun ChatScreen(
 
             else -> LazyColumn(modifier = Modifier.weight(1f)) {
                 items(items = state.messages, key = { it.id }) { message ->
-                    MessageRow(message)
+                    MessageRow(message, onClick = { viewModel.quote(message) })
                 }
                 if (state.streaming.isNotBlank()) {
                     item {
@@ -136,6 +136,23 @@ fun ChatScreen(
         }
 
         if (!state.locked) {
+            state.quote?.let { quoted ->
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "引用 · ${quoted.text.take(40)}",
+                        fontSize = 10.sp,
+                        color = colors.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                        maxLines = 1,
+                    )
+                    TextButton(onClick = { viewModel.clearQuote() }) {
+                        Text("取消", fontSize = 10.sp)
+                    }
+                }
+            }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -247,9 +264,14 @@ fun ChatScreen(
 }
 
 @Composable
-private fun MessageRow(message: ChatViewModel.UiMessage) {
+private fun MessageRow(message: ChatViewModel.UiMessage, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp)) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 20.dp, vertical = 10.dp),
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = if (message.mine) "我" else (message.sender ?: "Bot"),
