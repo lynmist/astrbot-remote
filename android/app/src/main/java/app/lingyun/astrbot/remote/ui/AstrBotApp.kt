@@ -50,11 +50,14 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import app.lingyun.astrbot.remote.ui.adapters.AdapterEditorScreen
 import app.lingyun.astrbot.remote.ui.adapters.AdaptersScreen
+import app.lingyun.astrbot.remote.ui.apikeys.ApiKeysScreen
 import app.lingyun.astrbot.remote.ui.chat.ChatScreen
 import app.lingyun.astrbot.remote.ui.connections.ConnectionEditorScreen
 import app.lingyun.astrbot.remote.ui.connections.ConnectionsScreen
+import app.lingyun.astrbot.remote.ui.cron.CronScreen
 import app.lingyun.astrbot.remote.ui.deck.DeckScreen
 import app.lingyun.astrbot.remote.ui.im.ImScreen
+import app.lingyun.astrbot.remote.ui.logs.LogsScreen
 import app.lingyun.astrbot.remote.ui.manage.ManageScreen
 import app.lingyun.astrbot.remote.ui.market.MarketScreen
 import app.lingyun.astrbot.remote.ui.mcp.McpScreen
@@ -86,6 +89,9 @@ fun AstrBotApp(
         current == "mcp" ||
         current == "market" ||
         current == "im" ||
+        current == "logs" ||
+        current == "cron" ||
+        current == "apikeys" ||
         current?.startsWith("connection") == true
 
     Scaffold(
@@ -140,6 +146,9 @@ fun AstrBotApp(
                     onOpenMcp = { nav.navigate("mcp") },
                     onOpenMarket = { nav.navigate("market") },
                     onOpenIm = { nav.navigate("im") },
+                    onOpenLogs = { nav.navigate("logs") },
+                    onOpenCron = { nav.navigate("cron") },
+                    onOpenApiKeys = { nav.navigate("apikeys") },
                 )
             }
             composable("plugin-sources") { PluginSourcesScreen() }
@@ -148,6 +157,9 @@ fun AstrBotApp(
             composable("mcp") { McpScreen() }
             composable("market") { MarketScreen() }
             composable("im") { ImScreen() }
+            composable("logs") { LogsScreen() }
+            composable("cron") { CronScreen() }
+            composable("apikeys") { ApiKeysScreen() }
             composable("plugins") {
                 PluginsScreen(onOpenPlugin = { id -> nav.navigate("plugin?pluginId=$id") })
             }

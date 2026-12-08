@@ -31,6 +31,9 @@ fun ManageScreen(
     onOpenMcp: () -> Unit,
     onOpenMarket: () -> Unit,
     onOpenIm: () -> Unit,
+    onOpenLogs: () -> Unit,
+    onOpenCron: () -> Unit,
+    onOpenApiKeys: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
 
@@ -79,10 +82,16 @@ fun ManageScreen(
         HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.45f))
         ManageRow(index = "09", title = "消息推送", subtitle = "直接发文本到群或私聊", onClick = onOpenIm)
         HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.45f))
+        ManageRow(index = "10", title = "日志", subtitle = "历史缓存与实时 tail", onClick = onOpenLogs)
+        HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.45f))
+        ManageRow(index = "11", title = "定时任务", subtitle = "cron 表达式、启停与立即运行", onClick = onOpenCron)
+        HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.45f))
+        ManageRow(index = "12", title = "API Key", subtitle = "新建、吊销与删除", onClick = onOpenApiKeys)
+        HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.45f))
 
         Spacer(Modifier.height(20.dp))
         Text(
-            text = "知识库、定时任务、更新、备份、日志会按 M5 的顺序接到这里，顺序固定，不再加层级。",
+            text = "更新、备份、知识库、系统配置、命令、会话管理、对话记录会按 M5 的顺序接到这里，顺序固定，不再加层级。",
             fontSize = 10.5.sp,
             lineHeight = 16.sp,
             color = colors.onSurfaceVariant,

@@ -556,4 +556,92 @@ class AstrApi(private val client: AstrClient) {
             scope = "plugin",
         )
     }
+
+    // ---- M5：日志、定时任务、API Key（都是 system scope，API Key 拿不到） ----
+
+    suspend fun logHistory(): List<LogEntry> = client.get(
+        path = "api/v1/logs/history",
+        serializer = LogHistoryPayload.serializer(),
+        scope = "system",
+    ).logs
+
+    suspend fun traceSettings(): Boolean = client.get(
+        path = "api/v1/trace/settings",
+        serializer = TraceSettings.serializer(),
+        scope = "system",
+    ).traceEnable
+
+    suspend fun cronJobs(): List<CronJob> = client.get(
+        path = "api/v1/cron/jobs",
+        serializer = ListSerializer(CronJob.serializer()),
+        scope = "system",
+    )
+
+    /** body 是自由结构：`{name, cron_expression, session, note, enabled}`，服务端再翻成 payload。 */
+    suspend fun createCronJob(payload: JsonObject) {
+        client.post(
+            path = "api/v1/cron/jobs",
+            body = AstrClient.json.encodeToString(JsonObject.serializer(), payload),
+            serializer = JsonObject.serializer(),
+            scope = "system",
+        )
+    }
+
+    /** 局部更新：只传 `{enabled}` 也能用，服务端会保留其它字段。 */
+    suspend fun updateCronJob(jobId: String, payload: JsonObject) {
+        client.patch(
+            path = "api/v1/cron/jobs/$jobId",
+            body = AstrClient.json.encodeToString(JsonObject.serializer(), payload),
+            serializer = JsonObject.serializer(),
+            scope = "system",
+        )
+    }
+
+    suspend fun deleteCronJob(jobId: String) {
+        client.delete(
+            path = "api/v1/cron/jobs/$jobId",
+            serializer = JsonObject.serializer(),
+            scope = "system",
+        )
+    }
+
+    suspend fun runCronJob(jobId: String) {
+        client.post(
+            path = "api/v1/cron/jobs/$jobId/run",
+            body = null,
+            serializer = JsonObject.serializer(),
+            scope = "system",
+        )
+    }
+
+    suspend fun apiKeys(): List<ApiKey> = client.get(
+        path = "api/v1/api-keys",
+        serializer = ListSerializer(ApiKey.serializer()),
+        scope = "system",
+    )
+
+    /** 返回体带一次性的 `api_key` 明文，界面必须提示只显示一次。 */
+    suspend fun createApiKey(payload: JsonObject): ApiKey = client.post(
+        path = "api/v1/api-keys",
+        body = AstrClient.json.encodeToString(JsonObject.serializer(), payload),
+        serializer = ApiKey.serializer(),
+        scope = "system",
+    )
+
+    suspend fun revokeApiKey(keyId: String) {
+        client.post(
+            path = "api/v1/api-keys/$keyId/revoke",
+            body = null,
+            serializer = JsonObject.serializer(),
+            scope = "system",
+        )
+    }
+
+    suspend fun deleteApiKey(keyId: String) {
+        client.delete(
+            path = "api/v1/api-keys/$keyId",
+            serializer = JsonObject.serializer(),
+            scope = "system",
+        )
+    }
 }
