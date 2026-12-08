@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.lingyun.astrbot.remote.core.api.JsonTree
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -70,6 +71,13 @@ internal fun FieldView(
         } else {
             FreeListField(spec, JsonTree.stringsOf(value), path, onSet)
         }
+
+        "dict", "template_list" -> JsonField(spec, value, path, onSet)
+
+        "file" -> StringField(spec, JsonTree.stringOf(value), path, multiline = false, onSet = onSet)
+
+        // `_special`（select_provider / umo / sender_id）先按字符串处理，选择器以后再说。
+        "_special" -> StringField(spec, JsonTree.stringOf(value), path, multiline = false, onSet = onSet)
 
         else -> UnsupportedField(spec)
     }
@@ -278,3 +286,51 @@ internal fun UnsupportedField(spec: FieldSpec) {
         )
     }
 }
+
+/**
+ * dict / template_list 的结构完全由插件决定，通用表单做不出来，
+ * 就直接给一个 JSON 编辑框：改到合法 JSON 才回写，改坏了不会污染配置。
+ */
+@Composable
+internal fun JsonField(
+    spec: FieldSpec,
+    initial: JsonElement?,
+    path: List<String>,
+    onSet: (List<String>, JsonElement) -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    var text by remember(path) { mutableStateOf(pretty(initial, spec.type)) }
+    var error by remember(path) { mutableStateOf<String?>(null) }
+
+    OutlinedTextField(
+        value = text,
+        onValueChange = { value ->
+            text = value
+            val parsed = runCatching { Json.parseToJsonElement(value) }.getOrNull()
+            if (parsed == null) {
+                error = "JSON 不合法，尚未写入配置"
+            } else {
+                error = null
+                onSet(path, parsed)
+            }
+        },
+        label = { Text(spec.title, fontSize = 12.sp) },
+        supportingText = {
+            Text(error ?: spec.hint ?: "JSON 结构，按插件文档填", fontSize = 10.sp)
+        },
+        minLines = 4,
+        textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+    )
+    if (error != null) {
+        Text(text = error ?: "", fontSize = 10.sp, color = colors.error)
+    }
+}
+
+private fun pretty(element: JsonElement?, type: String): String {
+    val value = element ?: return if (type == "template_list") "[]" else "{}"
+    return runCatching { PRETTY.encodeToString(JsonElement.serializer(), value) }
+        .getOrElse { if (type == "template_list") "[]" else "{}" }
+}
+
+private val PRETTY = Json { prettyPrint = true }

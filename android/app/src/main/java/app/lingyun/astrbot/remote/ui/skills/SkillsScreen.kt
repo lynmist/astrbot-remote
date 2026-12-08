@@ -11,6 +11,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -78,7 +79,7 @@ fun SkillsScreen(viewModel: SkillsViewModel = hiltViewModel()) {
             state.rows.isEmpty() -> item {
                 Spacer(Modifier.height(14.dp))
                 Text(
-                    "服务器上还没有 Skill。安装与启停仍在桌面端。",
+                    "服务器上还没有 Skill。安装仍在桌面端。",
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.onSurfaceVariant,
                 )
@@ -101,11 +102,9 @@ fun SkillsScreen(viewModel: SkillsViewModel = hiltViewModel()) {
                         }
                     }
                     row.active?.let { active ->
-                        Text(
-                            text = if (active) "启用" else "停用",
-                            fontSize = 10.sp,
-                            fontFamily = FontFamily.Monospace,
-                            color = colors.onSurfaceVariant,
+                        Switch(
+                            checked = active,
+                            onCheckedChange = { viewModel.toggle(row) },
                         )
                     }
                 }

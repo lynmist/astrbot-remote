@@ -149,14 +149,29 @@ fun MarketScreen(viewModel: MarketViewModel = hiltViewModel()) {
                             )
                         }
                     }
-                    TextButton(
-                        onClick = { viewModel.install(plugin) },
-                        enabled = state.installing == null,
-                    ) {
-                        Text(
-                            text = if (state.installing == plugin.pluginId) "安装中" else "安装",
-                            fontSize = 11.sp,
-                        )
+                    val isInstalled = plugin.name in state.installed
+                    Column(horizontalAlignment = Alignment.End) {
+                        if (isInstalled) {
+                            Text(
+                                text = "已安装",
+                                fontSize = 9.sp,
+                                fontFamily = FontFamily.Monospace,
+                                color = colors.tertiary,
+                            )
+                        }
+                        TextButton(
+                            onClick = { viewModel.install(plugin) },
+                            enabled = !isInstalled && state.installing == null,
+                        ) {
+                            Text(
+                                text = when {
+                                    state.installing == plugin.pluginId -> "安装中"
+                                    isInstalled -> "已装"
+                                    else -> "安装"
+                                },
+                                fontSize = 11.sp,
+                            )
+                        }
                     }
                 }
                 HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.35f))

@@ -29,6 +29,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 @Composable
 fun ProvidersScreen(
     onOpenSource: (String) -> Unit,
+    onCreate: () -> Unit,
     viewModel: ProvidersViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -61,6 +62,9 @@ fun ProvidersScreen(
                     color = colors.onBackground,
                 )
                 Spacer(Modifier.weight(1f))
+                TextButton(onClick = onCreate) {
+                    Text(text = "新建", fontSize = 12.sp)
+                }
                 TextButton(onClick = { viewModel.refresh() }) {
                     Text(text = if (state.loading) "刷新中" else "刷新", fontSize = 12.sp)
                 }
@@ -99,7 +103,7 @@ fun ProvidersScreen(
 
             state.rows.isEmpty() -> item {
                 Text(
-                    text = "这台服务器还没有模型来源。新建来源要 POST /provider-sources，下一批接到界面上。",
+                    text = "这台服务器还没有模型来源。点右上角「新建」加一个。",
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.onSurfaceVariant,
                 )

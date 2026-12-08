@@ -1,5 +1,9 @@
 package app.lingyun.astrbot.remote.ui.personas
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -7,6 +11,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
@@ -37,6 +43,16 @@ fun PersonasScreen(viewModel: PersonasViewModel = hiltViewModel()) {
     var editing by remember { mutableStateOf<Persona?>(null) }
     var creating by remember { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<Persona?>(null) }
+    var managingFolders by remember { mutableStateOf(false) }
+    var moving by remember { mutableStateOf<Persona?>(null) }
+
+    val visibleRows = state.rows.filter { persona ->
+        when (val filter = state.filter) {
+            null -> true
+            "" -> persona.folderId == null
+            else -> persona.folderId == filter
+        }
+    }
 
     LaunchedEffect(Unit) { viewModel.refresh() }
 
@@ -61,6 +77,7 @@ fun PersonasScreen(viewModel: PersonasViewModel = hiltViewModel()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("人格", style = MaterialTheme.typography.headlineLarge, color = colors.onBackground)
                 Spacer(Modifier.weight(1f))
+                TextButton(onClick = { managingFolders = true }) { Text("文件夹", fontSize = 12.sp) }
                 TextButton(onClick = { creating = true }) { Text("新建", fontSize = 12.sp) }
                 TextButton(onClick = { viewModel.refresh() }) {
                     Text(if (state.loading) "刷新中" else "刷新", fontSize = 12.sp)
@@ -74,6 +91,21 @@ fun PersonasScreen(viewModel: PersonasViewModel = hiltViewModel()) {
             )
             Spacer(Modifier.height(18.dp))
             HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.45f))
+        }
+
+        item {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+            ) {
+                FilterChip("全部", state.filter == null) { viewModel.setFilter(null) }
+                FilterChip("未分组", state.filter == "") { viewModel.setFilter("") }
+                state.folders.forEach { folder ->
+                    FilterChip(folder.title, state.filter == folder.id) { viewModel.setFilter(folder.id) }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
         }
 
         when {
@@ -93,7 +125,15 @@ fun PersonasScreen(viewModel: PersonasViewModel = hiltViewModel()) {
                     color = colors.onSurfaceVariant,
                 )
             }
-            else -> items(items = state.rows, key = { it.id }) { persona ->
+            visibleRows.isEmpty() -> item {
+                Spacer(Modifier.height(14.dp))
+                Text(
+                    "这个文件夹还是空的。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant,
+                )
+            }
+            else -> items(items = visibleRows, key = { it.id }) { persona ->
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -113,6 +153,9 @@ fun PersonasScreen(viewModel: PersonasViewModel = hiltViewModel()) {
                     Row {
                         TextButton(onClick = { editing = persona }) {
                             Text("编辑提示词", fontSize = 11.sp)
+                        }
+                        TextButton(onClick = { moving = persona }) {
+                            Text("移动", fontSize = 11.sp)
                         }
                         TextButton(onClick = { pendingDelete = persona }) {
                             Text("删除", fontSize = 11.sp, color = colors.error)
@@ -203,6 +246,101 @@ fun PersonasScreen(viewModel: PersonasViewModel = hiltViewModel()) {
                 }) { Text("删除") }
             },
             dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text("取消") } },
+        )
+    }
+
+    moving?.let { persona ->
+        AlertDialog(
+            onDismissRequest = { moving = null },
+            title = { Text("移动 ${persona.title}") },
+            text = {
+                Column {
+                    TextButton(
+                        onClick = {
+                            moving = null
+                            viewModel.move(persona.id, null)
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text("未分组", fontSize = 12.sp) }
+                    state.folders.forEach { folder ->
+                        TextButton(
+                            onClick = {
+                                moving = null
+                                viewModel.move(persona.id, folder.id)
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text(folder.title, fontSize = 12.sp) }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { moving = null }) { Text("取消") }
+            },
+        )
+    }
+
+    if (managingFolders) {
+        var folderName by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { managingFolders = false },
+            title = { Text("人格文件夹") },
+            text = {
+                Column {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedTextField(
+                            value = folderName,
+                            onValueChange = { folderName = it },
+                            label = { Text("新文件夹") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(onClick = {
+                            viewModel.createFolder(folderName)
+                            folderName = ""
+                        }) { Text("创建", fontSize = 12.sp) }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    state.folders.forEach { folder ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = folder.title,
+                                fontSize = 12.sp,
+                                color = colors.onBackground,
+                                modifier = Modifier.weight(1f),
+                            )
+                            TextButton(onClick = { viewModel.deleteFolder(folder) }) {
+                                Text("删除", fontSize = 10.sp, color = colors.error)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { managingFolders = false }) { Text("关闭") }
+            },
+        )
+    }
+}
+
+@Composable
+private fun FilterChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Column(
+        modifier = Modifier
+            .padding(end = 12.dp)
+            .clickable(onClick = onClick),
+    ) {
+        Text(
+            text = label,
+            fontSize = 11.sp,
+            color = if (selected) colors.onBackground else colors.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(4.dp))
+        Box(
+            modifier = Modifier
+                .width(if (selected) 16.dp else 6.dp)
+                .height(2.dp)
+                .background(if (selected) colors.tertiary else colors.outline.copy(alpha = 0.5f)),
         )
     }
 }

@@ -4,7 +4,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.lingyun.astrbot.remote.core.api.PluginSummary
 import app.lingyun.astrbot.remote.core.conn.ActiveConnection
+import app.lingyun.astrbot.remote.core.net.AstrBaseUrl
 import app.lingyun.astrbot.remote.core.net.AstrException
+import app.lingyun.astrbot.remote.core.net.FileUploader
+import app.lingyun.astrbot.remote.core.net.PinnedTls
 import app.lingyun.astrbot.remote.core.profile.ProfileStore
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,6 +29,7 @@ class PluginsViewModel @Inject constructor(
         val locked: Boolean = false,
         val error: String? = null,
         val message: String? = null,
+        val installing: Boolean = false,
     )
 
     private val _state = MutableStateFlow(UiState())
@@ -54,6 +58,33 @@ class PluginsViewModel @Inject constructor(
                 return@launch
             }
             _state.update { it.copy(rows = plugins, loading = false, locked = false, error = null) }
+        }
+    }
+
+    /** 本地 ZIP 安装：multipart 上传后服务端会落盘并尝试加载，成功刷新列表。 */
+    fun installZip(bytes: ByteArray, filename: String) {
+        if (_state.value.installing) return
+        _state.update { it.copy(installing = true, message = "正在安装 $filename…") }
+        viewModelScope.launch {
+            val profile = ActiveConnection.profile(store)
+            if (profile == null) {
+                _state.update { it.copy(installing = false, message = "还没有可用的连接") }
+                return@launch
+            }
+            val base = runCatching { AstrBaseUrl.parse(profile.baseUrl) }.getOrNull()
+            if (base == null) {
+                _state.update { it.copy(installing = false, message = "连接地址无效") }
+                return@launch
+            }
+            runCatching {
+                FileUploader(PinnedTls.client(http, profile.certFingerprint))
+                    .uploadPluginZip(base, ActiveConnection.authHeaders(profile), bytes, filename)
+            }.onSuccess { message ->
+                _state.update { it.copy(installing = false, message = message) }
+                refresh()
+            }.onFailure { error ->
+                _state.update { it.copy(installing = false, message = error.message ?: "安装失败") }
+            }
         }
     }
 

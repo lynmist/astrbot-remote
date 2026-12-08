@@ -1,5 +1,7 @@
 package app.lingyun.astrbot.remote.ui.plugins
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -23,6 +25,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -36,6 +39,20 @@ fun PluginsScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val colors = MaterialTheme.colorScheme
+    val context = LocalContext.current
+    val zipPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            val resolver = context.contentResolver
+            val bytes = runCatching { resolver.openInputStream(uri)?.use { it.readBytes() } }.getOrNull()
+            val rawName = uri.lastPathSegment?.substringAfterLast('/')?.substringAfterLast(':').orEmpty()
+            val filename = when {
+                rawName.isBlank() -> "plugin.zip"
+                rawName.endsWith(".zip", ignoreCase = true) -> rawName
+                else -> "$rawName.zip"
+            }
+            if (bytes != null) viewModel.installZip(bytes, filename)
+        }
+    }
 
     LaunchedEffect(Unit) { viewModel.refresh() }
 
@@ -64,6 +81,9 @@ fun PluginsScreen(
                     color = colors.onBackground,
                 )
                 Spacer(Modifier.weight(1f))
+                TextButton(onClick = { zipPicker.launch("*/*") }, enabled = !state.installing) {
+                    Text(text = if (state.installing) "安装中…" else "本地安装", fontSize = 12.sp)
+                }
                 TextButton(onClick = { viewModel.refresh() }) {
                     Text(text = if (state.loading) "刷新中" else "刷新", fontSize = 12.sp)
                 }

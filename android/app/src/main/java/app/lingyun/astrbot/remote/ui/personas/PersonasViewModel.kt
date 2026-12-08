@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.lingyun.astrbot.remote.core.api.JsonTree
 import app.lingyun.astrbot.remote.core.api.Persona
+import app.lingyun.astrbot.remote.core.api.PersonaFolder
 import app.lingyun.astrbot.remote.core.conn.ActiveConnection
 import app.lingyun.astrbot.remote.core.net.AstrException
 import app.lingyun.astrbot.remote.core.profile.ProfileStore
@@ -23,6 +24,9 @@ class PersonasViewModel @Inject constructor(
 
     data class UiState(
         val rows: List<Persona> = emptyList(),
+        val folders: List<PersonaFolder> = emptyList(),
+        /** null=全部，""=未分组，其它=文件夹 id。 */
+        val filter: String? = null,
         val loading: Boolean = true,
         val error: String? = null,
         val message: String? = null,
@@ -39,12 +43,62 @@ class PersonasViewModel @Inject constructor(
             }
             val result = runCatching { api.personas() }
             val rows = result.getOrNull()
+            val folders = runCatching { api.personaFolders() }.getOrDefault(emptyList())
             _state.update {
+                val filter = it.filter?.takeIf { value -> value.isEmpty() || folders.any { folder -> folder.id == value } }
                 it.copy(
                     rows = rows ?: emptyList(),
+                    folders = folders,
+                    filter = filter,
                     loading = false,
                     error = rows?.let { null } ?: (result.exceptionOrNull()?.message ?: "读取失败"),
                 )
+            }
+        }
+    }
+
+    fun setFilter(folderId: String?) = _state.update { it.copy(filter = folderId) }
+
+    fun createFolder(name: String) {
+        val value = name.trim()
+        if (value.isBlank()) {
+            _state.update { it.copy(message = "文件夹名称不能为空") }
+            return
+        }
+        viewModelScope.launch {
+            val api = ActiveConnection.api(store, http) ?: return@launch
+            try {
+                api.createPersonaFolder(value)
+                _state.update { it.copy(message = "已创建文件夹 $value") }
+                refresh()
+            } catch (e: AstrException) {
+                _state.update { it.copy(message = e.message ?: "创建文件夹失败") }
+            }
+        }
+    }
+
+    fun deleteFolder(folder: PersonaFolder) {
+        viewModelScope.launch {
+            val api = ActiveConnection.api(store, http) ?: return@launch
+            try {
+                api.deletePersonaFolder(folder.id)
+                _state.update { it.copy(message = "已删除文件夹 ${folder.title}", filter = null) }
+                refresh()
+            } catch (e: AstrException) {
+                _state.update { it.copy(message = e.message ?: "删除文件夹失败") }
+            }
+        }
+    }
+
+    fun move(personaId: String, folderId: String?) {
+        viewModelScope.launch {
+            val api = ActiveConnection.api(store, http) ?: return@launch
+            try {
+                api.movePersona(personaId, folderId?.takeIf { it.isNotEmpty() })
+                _state.update { it.copy(message = "已移动 $personaId") }
+                refresh()
+            } catch (e: AstrException) {
+                _state.update { it.copy(message = e.message ?: "移动失败") }
             }
         }
     }

@@ -9,6 +9,7 @@ import app.lingyun.astrbot.remote.core.conn.ActiveConnection
 import app.lingyun.astrbot.remote.core.net.AstrException
 import app.lingyun.astrbot.remote.core.profile.ProfileStore
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -25,6 +26,7 @@ class MarketViewModel @Inject constructor(
     data class UiState(
         val loading: Boolean = true,
         val market: MarketRegistry? = null,
+        val installed: Set<String> = emptySet(),
         val query: String = "",
         val category: String? = null,
         val installing: String? = null,
@@ -51,7 +53,15 @@ class MarketViewModel @Inject constructor(
                 return@launch
             }
             _state.update { it.copy(loading = false, market = MarketParser.parse(raw), error = null) }
+            refreshInstalled()
         }
+    }
+
+    /** 已安装标记靠对比 `/plugins` 的名字，市场条目自带 `name`。 */
+    private suspend fun refreshInstalled() {
+        val api = ActiveConnection.api(store, http) ?: return
+        val names = runCatching { api.plugins() }.getOrDefault(emptyList()).map { it.name }.toSet()
+        _state.update { it.copy(installed = names) }
     }
 
     fun setQuery(query: String) {
@@ -69,13 +79,42 @@ class MarketViewModel @Inject constructor(
             return
         }
         viewModelScope.launch {
-            _state.update { it.copy(installing = plugin.pluginId, message = null) }
-            val api = ActiveConnection.api(store, http) ?: return@launch
+            _state.update { it.copy(installing = plugin.pluginId, message = "已提交安装 ${plugin.title}") }
+            val api = ActiveConnection.api(store, http)
+            if (api == null) {
+                _state.update { it.copy(installing = null, message = "还没有可用的连接") }
+                return@launch
+            }
             try {
                 api.installFromMarket(plugin)
-                _state.update { it.copy(installing = null, message = "已提交安装 ${plugin.title}") }
             } catch (e: AstrException) {
                 _state.update { it.copy(installing = null, message = e.message ?: "安装失败") }
+                return@launch
+            }
+
+            // 服务端安装是异步的：轮询插件列表，直到它出现或者超时。
+            var names = _state.value.installed
+            var done = plugin.name in names
+            var attempts = 0
+            while (!done && attempts < 8) {
+                delay(2_000)
+                attempts++
+                names = runCatching { api.plugins() }.getOrDefault(emptyList())
+                    .map { it.name }
+                    .toSet()
+                done = plugin.name in names
+            }
+
+            _state.update {
+                it.copy(
+                    installing = null,
+                    installed = names,
+                    message = if (done) {
+                        "${plugin.title} 已安装"
+                    } else {
+                        "${plugin.title} 已提交，安装还在后台进行"
+                    },
+                )
             }
         }
     }

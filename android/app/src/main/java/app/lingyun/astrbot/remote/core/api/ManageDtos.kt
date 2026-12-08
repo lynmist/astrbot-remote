@@ -14,6 +14,16 @@ data class Persona(
     val title: String get() = id.ifBlank { "未命名人格" }
 }
 
+/** `GET /api/v1/persona-folders` → `[{folder_id,name,parent_id,...}]`。 */
+@Serializable
+data class PersonaFolder(
+    @SerialName("folder_id") val id: String = "",
+    val name: String = "",
+    @SerialName("parent_id") val parentId: String? = null,
+) {
+    val title: String get() = name.ifBlank { id }
+}
+
 /** `GET /api/v1/plugin-sources` → `{sources:[...], default_registry_url}`。 */
 @Serializable
 data class PluginSourcesPayload(

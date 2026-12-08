@@ -4,6 +4,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.HttpUrl
@@ -14,7 +15,10 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.IOException
 
-/** `POST /api/v1/files`，multipart 字段名是 `file`，返回 `attachment_id`。 */
+/**
+ * 两个 multipart 入口：聊天附件 `POST /files` 和插件本地安装 `POST /plugins/install/upload`，
+ * 字段名都是 `file`，返回都是 JSON 信封。
+ */
 class FileUploader(private val http: OkHttpClient) {
 
     suspend fun upload(
@@ -24,6 +28,33 @@ class FileUploader(private val http: OkHttpClient) {
         filename: String,
         mime: String?,
     ): String = withContext(Dispatchers.IO) {
+        val payload = post(baseUrl, headers, "api/v1/files", bytes, filename, mime, "file")
+        val data = payload["data"]?.jsonObject
+            ?: throw AstrException.Decode(IllegalStateException("上传返回缺少 data"))
+        data["attachment_id"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() }
+            ?: throw AstrException.Decode(IllegalStateException("缺少 attachment_id"))
+    }
+
+    /** 插件 ZIP 安装；成功时返回服务端的 message（通常是“安装成功”一类）。 */
+    suspend fun uploadPluginZip(
+        baseUrl: HttpUrl,
+        headers: Map<String, String>,
+        bytes: ByteArray,
+        filename: String,
+    ): String = withContext(Dispatchers.IO) {
+        val payload = post(baseUrl, headers, "api/v1/plugins/install/upload", bytes, filename, "application/zip", "plugin")
+        (payload["message"] as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() } ?: "安装成功"
+    }
+
+    private fun post(
+        baseUrl: HttpUrl,
+        headers: Map<String, String>,
+        path: String,
+        bytes: ByteArray,
+        filename: String,
+        mime: String?,
+        scope: String,
+    ): JsonObject {
         val body = MultipartBody.Builder()
             .setType(MultipartBody.FORM)
             .addFormDataPart(
@@ -34,7 +65,7 @@ class FileUploader(private val http: OkHttpClient) {
             .build()
 
         val request = Request.Builder()
-            .url(baseUrl.resolve("api/v1/files") ?: throw AstrException.InvalidBaseUrl("无法拼出上传地址"))
+            .url(baseUrl.resolve(path) ?: throw AstrException.InvalidBaseUrl("无法拼出上传地址"))
             .post(body)
             .apply { headers.forEach { (name, value) -> header(name, value) } }
             .build()
@@ -48,21 +79,18 @@ class FileUploader(private val http: OkHttpClient) {
         response.use {
             val text = it.body?.string().orEmpty()
             if (it.code == 401) throw AstrException.Unauthorized("上传被拒绝：凭据无效")
-            if (it.code == 403) throw AstrException.Forbidden("上传被拒绝：缺少 file 权限", "file")
+            if (it.code == 403) throw AstrException.Forbidden("上传被拒绝：缺少 $scope 权限", scope)
             if (!it.isSuccessful) throw AstrException.HttpFailure(it.code, "HTTP ${it.code}")
 
             val payload = runCatching { Json.parseToJsonElement(text).jsonObject }.getOrNull()
                 ?: throw AstrException.Decode(IllegalStateException("上传返回无法解析"))
-            val status = (payload["status"] as? kotlinx.serialization.json.JsonPrimitive)?.content
+            val status = (payload["status"] as? JsonPrimitive)?.content
             if (status == "error") {
                 throw AstrException.ApiError(
-                    (payload["message"] as? kotlinx.serialization.json.JsonPrimitive)?.content ?: "上传失败",
+                    (payload["message"] as? JsonPrimitive)?.content ?: "上传失败",
                 )
             }
-            val data = payload["data"]?.jsonObject
-                ?: throw AstrException.Decode(IllegalStateException("上传返回缺少 data"))
-            data["attachment_id"]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() }
-                ?: throw AstrException.Decode(IllegalStateException("缺少 attachment_id"))
+            return payload
         }
     }
 }

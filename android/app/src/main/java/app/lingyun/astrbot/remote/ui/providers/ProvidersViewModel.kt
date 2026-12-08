@@ -52,6 +52,21 @@ class ProvidersViewModel @Inject constructor(
         val enabledDraft: Boolean = true,
     )
 
+    /** 新建来源只需要几个通用字段，其它字段按服务端默认值走。 */
+    data class CreateState(
+        val id: String = "",
+        val provider: String = "",
+        val type: String = "",
+        val baseUrl: String = "",
+        val key: String = "",
+        val enabled: Boolean = true,
+        val busy: Boolean = false,
+        val error: String? = null,
+    )
+
+    private val _create = MutableStateFlow(CreateState())
+    val create: StateFlow<CreateState> = _create
+
     private val _state = MutableStateFlow(UiState())
     val state: StateFlow<UiState> = _state
 
@@ -167,8 +182,78 @@ class ProvidersViewModel @Inject constructor(
         }
     }
 
-    fun toggle(provider: ProviderSummary, enabled: Boolean) {
-        if (provider.id in toggling.value) return
+    fun updateCreateId(value: String) = _create.update { it.copy(id = value, error = null) }
+
+    fun updateCreateProvider(value: String) = _create.update { it.copy(provider = value, error = null) }
+
+    fun updateCreateType(value: String) = _create.update { it.copy(type = value, error = null) }
+
+    fun updateCreateBaseUrl(value: String) = _create.update { it.copy(baseUrl = value, error = null) }
+
+    fun updateCreateKey(value: String) = _create.update { it.copy(key = value, error = null) }
+
+    fun updateCreateEnabled(value: Boolean) = _create.update { it.copy(enabled = value) }
+
+    /** 来源 id 是主键，必须自己填；provider/type 至少要有一个，否则服务端不知道怎么解析。 */
+    fun submitCreate(onCreated: () -> Unit) {
+        val current = _create.value
+        if (current.busy) return
+        val id = current.id.trim()
+        if (id.isBlank()) {
+            _create.update { it.copy(error = "id 不能为空") }
+            return
+        }
+        if (current.provider.isBlank() && current.type.isBlank()) {
+            _create.update { it.copy(error = "provider 和 type 至少填一个") }
+            return
+        }
+
+        val config = buildJsonObject {
+            put("id", JsonPrimitive(id))
+            put("enable", JsonPrimitive(current.enabled))
+            current.provider.trim().takeIf { it.isNotEmpty() }?.let { put("provider", JsonPrimitive(it)) }
+            current.type.trim().takeIf { it.isNotEmpty() }?.let { put("type", JsonPrimitive(it)) }
+            put("api_base", JsonPrimitive(current.baseUrl.trim()))
+            put(
+                "key",
+                buildJsonArray {
+                    current.key.trim().takeIf { it.isNotEmpty() }?.let { add(JsonPrimitive(it)) }
+                },
+            )
+        }
+
+        viewModelScope.launch {
+            _create.update { it.copy(busy = true, error = null) }
+            val api = ActiveConnection.api(store, http)
+            if (api == null) {
+                _create.update { it.copy(busy = false, error = "还没有可用的连接") }
+                return@launch
+            }
+            try {
+                api.createProviderSource(config)
+                _create.update { it.copy(busy = false) }
+                onCreated()
+            } catch (e: AstrException) {
+                _create.update { it.copy(busy = false, error = e.message ?: "新建失败") }
+            }
+        }
+    }
+
+    fun deleteSource(source: ProviderSource, onDeleted: () -> Unit) {
+        viewModelScope.launch {
+            _detail.update { it.copy(busyId = "delete", message = null) }
+            val api = ActiveConnection.api(store, http) ?: return@launch
+            try {
+                api.deleteProviderSource(source.id)
+                _detail.update { it.copy(busyId = null) }
+                onDeleted()
+            } catch (e: AstrException) {
+                _detail.update { it.copy(busyId = null, message = e.message ?: "删除失败") }
+            }
+        }
+    }
+
+    fun toggle(provider: ProviderSummary, enabled: Boolean) {        if (provider.id in toggling.value) return
         toggling.update { it + provider.id }
         val previous = provider.enable
         _detail.update { current ->

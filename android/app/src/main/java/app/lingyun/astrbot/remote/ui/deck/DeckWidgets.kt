@@ -1,8 +1,10 @@
 package app.lingyun.astrbot.remote.ui.deck
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -137,6 +139,112 @@ internal fun MetricCell(label: String, value: String, unit: String, modifier: Mo
         }
     }
 }
+
+@Composable
+internal fun HostBlock(stats: app.lingyun.astrbot.remote.core.api.SystemStats) {
+    val system = stats.system ?: return
+    val memory = system.memory
+    val disk = system.disk
+    if (memory == null && disk == null) return
+
+    val colors = MaterialTheme.colorScheme
+    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Text(
+            text = "宿主机",
+            fontSize = 10.sp,
+            letterSpacing = 1.2.sp,
+            fontFamily = FontFamily.Monospace,
+            color = colors.onSurfaceVariant,
+        )
+        memory?.let {
+            UsageBar(
+                label = "内存",
+                percent = it.percent,
+                detail = "${gib(it.used)} / ${gib(it.total)} GiB",
+            )
+        }
+        disk?.let {
+            UsageBar(
+                label = "磁盘",
+                percent = it.percent,
+                detail = "${gib(it.used)} / ${gib(it.total)} GiB",
+            )
+        }
+        Spacer(Modifier.height(2.dp))
+        HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.45f))
+    }
+}
+
+/** 今日用量；服务端按天聚合，`yesterday` 放在小字里做对照。 */
+@Composable
+internal fun UsageBlock(stats: app.lingyun.astrbot.remote.core.api.SystemStats) {
+    val usage = stats.dailyUsage ?: return
+    val colors = MaterialTheme.colorScheme
+    Column {
+        Text(
+            text = "今日用量",
+            fontSize = 10.sp,
+            letterSpacing = 1.2.sp,
+            fontFamily = FontFamily.Monospace,
+            color = colors.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(10.dp))
+        Row(Modifier.fillMaxWidth()) {
+            MetricCell(label = "TOKENS", value = usage.today.tokens.toString(), unit = "", modifier = Modifier.weight(1f))
+            MetricCell(label = "消息", value = usage.today.messages.toString(), unit = "条", modifier = Modifier.weight(1f))
+            MetricCell(label = "会话", value = usage.today.activeSessions.toString(), unit = "个", modifier = Modifier.weight(1f))
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = "昨天 · ${usage.yesterday.tokens} tokens · ${usage.yesterday.messages} 条 · ${usage.yesterday.activeSessions} 个会话",
+            fontSize = 10.sp,
+            fontFamily = FontFamily.Monospace,
+            color = colors.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(2.dp))
+        HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.45f))
+    }
+}
+
+@Composable
+private fun UsageBar(label: String, percent: Double, detail: String) {
+    val colors = MaterialTheme.colorScheme
+    val fraction = (percent / 100.0).coerceIn(0.0, 1.0).toFloat()
+    Column {
+        Row(Modifier.fillMaxWidth()) {
+            Text(
+                text = label,
+                fontSize = 10.sp,
+                letterSpacing = 1.2.sp,
+                fontFamily = FontFamily.Monospace,
+                color = colors.onSurfaceVariant,
+            )
+            Spacer(Modifier.weight(1f))
+            Text(
+                text = "$detail · %.0f%%".format(percent),
+                fontSize = 10.sp,
+                fontFamily = FontFamily.Monospace,
+                color = colors.onSurfaceVariant,
+            )
+        }
+        Spacer(Modifier.height(6.dp))
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(3.dp)
+                .background(colors.outline.copy(alpha = 0.3f)),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(fraction)
+                    .height(3.dp)
+                    .background(colors.tertiary),
+            )
+        }
+    }
+}
+
+private fun gib(bytes: Long): String = "%.1f".format(bytes / 1024.0 / 1024.0 / 1024.0)
 
 @Composable
 internal fun LatencyCard(samples: List<Long>) {

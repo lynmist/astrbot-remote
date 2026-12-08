@@ -170,11 +170,11 @@ class AdapterEditorViewModel @Inject constructor(
         }
     }
 
-    fun delete(botId: String, onDeleted: () -> Unit) {
+    fun delete(botId: String, cleanup: List<String> = emptyList(), onDeleted: () -> Unit) {
         viewModelScope.launch {
             try {
                 val api = ActiveConnection.api(store, http) ?: return@launch
-                api.deleteBot(botId)
+                api.deleteBot(botId, cleanup)
                 onDeleted()
             } catch (e: AstrException) {
                 _state.update { it.copy(error = e.message ?: "删除失败") }

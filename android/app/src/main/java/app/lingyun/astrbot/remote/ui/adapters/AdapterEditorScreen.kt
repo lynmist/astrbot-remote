@@ -1,5 +1,6 @@
 package app.lingyun.astrbot.remote.ui.adapters
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -12,6 +13,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -40,6 +42,7 @@ fun AdapterEditorScreen(
     val colors = MaterialTheme.colorScheme
     var picking by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
+    var cleanupTargets by remember { mutableStateOf(emptySet<String>()) }
 
     LaunchedEffect(botId) { viewModel.load(botId) }
 
@@ -200,11 +203,40 @@ fun AdapterEditorScreen(
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
             title = { Text("删除适配器？") },
-            text = { Text("会从服务器配置里移除这个平台实例，连带它的连接参数。") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = "会从服务器配置里移除这个平台实例，连带它的连接参数。可选顺带清掉关联数据：",
+                        fontSize = 12.sp,
+                        color = colors.onSurfaceVariant,
+                    )
+                    CLEANUP_TARGETS.forEach { (key, label) ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    cleanupTargets = if (key in cleanupTargets) {
+                                        cleanupTargets - key
+                                    } else {
+                                        cleanupTargets + key
+                                    }
+                                }
+                                .padding(vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Checkbox(
+                                checked = key in cleanupTargets,
+                                onCheckedChange = null,
+                            )
+                            Text(text = label, fontSize = 12.sp, color = colors.onBackground)
+                        }
+                    }
+                }
+            },
             confirmButton = {
                 TextButton(onClick = {
                     confirmDelete = false
-                    if (botId != null) viewModel.delete(botId, onDone)
+                    if (botId != null) viewModel.delete(botId, cleanupTargets.toList(), onDone)
                 }) { Text("删除") }
             },
             dismissButton = {
@@ -213,3 +245,15 @@ fun AdapterEditorScreen(
         )
     }
 }
+
+/** 与服务端 `BotCleanupTarget` 一一对应，默认一个都不勾。 */
+private val CLEANUP_TARGETS = listOf(
+    "custom_rules" to "自定义规则",
+    "preferences" to "偏好设置",
+    "routing" to "会话路由",
+    "cron_jobs" to "定时任务",
+    "conversations" to "会话记录",
+    "message_history" to "消息历史",
+    "traces" to "调用链",
+    "stats" to "统计",
+)

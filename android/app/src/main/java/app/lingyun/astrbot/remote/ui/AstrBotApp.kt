@@ -65,6 +65,7 @@ import app.lingyun.astrbot.remote.ui.plugins.PluginDocScreen
 import app.lingyun.astrbot.remote.ui.plugins.PluginSourcesScreen
 import app.lingyun.astrbot.remote.ui.plugins.PluginsScreen
 import app.lingyun.astrbot.remote.ui.providers.ProviderDetailScreen
+import app.lingyun.astrbot.remote.ui.providers.ProviderSourceNewScreen
 import app.lingyun.astrbot.remote.ui.providers.ProvidersScreen
 import app.lingyun.astrbot.remote.ui.skills.SkillsScreen
 
@@ -192,7 +193,13 @@ fun AstrBotApp(
                 PluginDocScreen(pluginId = entry.arguments?.getString("pluginId").orEmpty())
             }
             composable("providers") {
-                ProvidersScreen(onOpenSource = { id -> nav.navigate("provider?sourceId=$id") })
+                ProvidersScreen(
+                    onOpenSource = { id -> nav.navigate("provider?sourceId=$id") },
+                    onCreate = { nav.navigate("provider-new") },
+                )
+            }
+            composable("provider-new") {
+                ProviderSourceNewScreen(onDone = { nav.popBackStack() })
             }
             composable(
                 route = "provider?sourceId={sourceId}",
@@ -204,7 +211,10 @@ fun AstrBotApp(
                     },
                 ),
             ) { entry ->
-                ProviderDetailScreen(sourceId = entry.arguments?.getString("sourceId").orEmpty())
+                ProviderDetailScreen(
+                    sourceId = entry.arguments?.getString("sourceId").orEmpty(),
+                    onDeleted = { nav.popBackStack() },
+                )
             }
             composable("adapters") {
                 AdaptersScreen(

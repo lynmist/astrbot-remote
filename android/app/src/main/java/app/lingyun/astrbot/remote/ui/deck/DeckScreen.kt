@@ -97,6 +97,14 @@ fun DeckScreen(
                 RuntimeBlock(seconds = state.uptimeSeconds ?: stats.running.totalSeconds)
                 Spacer(Modifier.height(26.dp))
                 Metrics(stats)
+                if (stats.system?.memory != null || stats.system?.disk != null) {
+                    Spacer(Modifier.height(26.dp))
+                    HostBlock(stats)
+                }
+                if (stats.dailyUsage != null) {
+                    Spacer(Modifier.height(26.dp))
+                    UsageBlock(stats)
+                }
                 Spacer(Modifier.height(26.dp))
                 LatencyCard(state.latency)
             }

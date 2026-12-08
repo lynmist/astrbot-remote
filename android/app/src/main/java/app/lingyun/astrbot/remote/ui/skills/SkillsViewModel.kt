@@ -32,6 +32,7 @@ class SkillsViewModel @Inject constructor(
         val rows: List<SkillRow> = emptyList(),
         val loading: Boolean = true,
         val error: String? = null,
+        val toggling: Set<String> = emptySet(),
     )
 
     private val _state = MutableStateFlow(UiState())
@@ -74,6 +75,34 @@ class SkillsViewModel @Inject constructor(
             }
 
             _state.update { it.copy(rows = rows, loading = false, error = null) }
+        }
+    }
+
+    /** 先翻本地再发请求，失败翻回来，和适配器开关同一套处理。 */
+    fun toggle(row: SkillRow) {
+        val current = row.active ?: return
+        val target = !current
+        if (row.name in _state.value.toggling) return
+        _state.update {
+            it.copy(
+                toggling = it.toggling + row.name,
+                rows = it.rows.map { skill -> if (skill.name == row.name) skill.copy(active = target) else skill },
+            )
+        }
+        viewModelScope.launch {
+            try {
+                val api = ActiveConnection.api(store, http) ?: return@launch
+                api.setSkillEnabled(row.name, target)
+                _state.update { it.copy(toggling = it.toggling - row.name, error = null) }
+            } catch (e: Exception) {
+                _state.update {
+                    it.copy(
+                        toggling = it.toggling - row.name,
+                        rows = it.rows.map { skill -> if (skill.name == row.name) skill.copy(active = current) else skill },
+                        error = e.message ?: "切换失败",
+                    )
+                }
+            }
         }
     }
 }

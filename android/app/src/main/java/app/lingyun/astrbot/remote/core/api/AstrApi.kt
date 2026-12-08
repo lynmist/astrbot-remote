@@ -3,6 +3,7 @@ package app.lingyun.astrbot.remote.core.api
 import app.lingyun.astrbot.remote.core.net.AstrClient
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -101,9 +102,15 @@ class AstrApi(private val client: AstrClient) {
         )
     }
 
-    suspend fun deleteBot(botId: String) {
+    /** `cleanup` 是删除时要顺带清掉的关联数据，服务端是重复 query 参数。 */
+    suspend fun deleteBot(botId: String, cleanup: List<String> = emptyList()) {
+        val query = if (cleanup.isEmpty()) {
+            ""
+        } else {
+            cleanup.joinToString("&") { "cleanup=$it" }.let { "?$it" }
+        }
         client.delete(
-            path = "api/v1/bots/$botId",
+            path = "api/v1/bots/$botId$query",
             serializer = JsonObject.serializer(),
             scope = "bot",
         )
@@ -131,6 +138,28 @@ class AstrApi(private val client: AstrClient) {
                 JsonObject.serializer(),
                 buildJsonObject { put("config", config) },
             ),
+            serializer = JsonObject.serializer(),
+            scope = "provider",
+        )
+    }
+
+    /** 新建来源 = 往来源列表里 upsert 一条完整配置，`id` 必须自己给。 */
+    suspend fun createProviderSource(config: JsonObject) {
+        client.post(
+            path = "api/v1/provider-sources",
+            body = AstrClient.json.encodeToString(
+                JsonObject.serializer(),
+                buildJsonObject { put("config", config) },
+            ),
+            serializer = JsonObject.serializer(),
+            scope = "provider",
+        )
+    }
+
+    suspend fun deleteProviderSource(sourceId: String) {
+        val encoded = java.net.URLEncoder.encode(sourceId, "UTF-8")
+        client.delete(
+            path = "api/v1/provider-sources/by-id?source_id=$encoded",
             serializer = JsonObject.serializer(),
             scope = "provider",
         )
@@ -297,6 +326,78 @@ class AstrApi(private val client: AstrClient) {
         )
     }
 
+    /** 新建：`active` 和服务器字段平铺在 body 里，服务端会原样存进 `mcpServers[name]`。 */
+    suspend fun createMcpServer(name: String, fields: JsonObject, active: Boolean) {
+        client.post(
+            path = "api/v1/mcp/servers",
+            body = AstrClient.json.encodeToString(
+                JsonObject.serializer(),
+                buildJsonObject {
+                    put("name", JsonPrimitive(name))
+                    put("active", JsonPrimitive(active))
+                    fields.forEach { (key, value) -> put(key, value) }
+                },
+            ),
+            serializer = JsonObject.serializer(),
+            scope = "mcp",
+        )
+    }
+
+    /** 更新按旧名定位，`oldName` 和 `name` 不同就是改名。 */
+    suspend fun updateMcpServer(oldName: String, name: String, fields: JsonObject, active: Boolean) {
+        client.put(
+            path = "api/v1/mcp/servers/by-name",
+            body = AstrClient.json.encodeToString(
+                JsonObject.serializer(),
+                buildJsonObject {
+                    put("server_name", JsonPrimitive(oldName))
+                    put("name", JsonPrimitive(name))
+                    put("oldName", JsonPrimitive(oldName))
+                    put("active", JsonPrimitive(active))
+                    fields.forEach { (key, value) -> put(key, value) }
+                },
+            ),
+            serializer = JsonObject.serializer(),
+            scope = "mcp",
+        )
+    }
+
+    suspend fun deleteMcpServer(serverName: String) {
+        val encoded = java.net.URLEncoder.encode(serverName, "UTF-8")
+        client.delete(
+            path = "api/v1/mcp/servers/by-name?server_name=$encoded",
+            serializer = JsonObject.serializer(),
+            scope = "mcp",
+        )
+    }
+
+    /** 只传服务器名，服务端会拿已存的配置去连一次；成功时 data 是工具列表。 */
+    suspend fun testMcpServer(serverName: String): JsonElement = client.post(
+        path = "api/v1/mcp/servers/test",
+        body = AstrClient.json.encodeToString(
+            JsonObject.serializer(),
+            buildJsonObject { put("server_name", JsonPrimitive(serverName)) },
+        ),
+        serializer = JsonElement.serializer(),
+        scope = "mcp",
+    )
+
+    /** Skills 的启停走 `PATCH /skills/by-name`，`enabled` 是 `active` 的别名。 */
+    suspend fun setSkillEnabled(skillName: String, enabled: Boolean) {
+        client.patch(
+            path = "api/v1/skills/by-name",
+            body = AstrClient.json.encodeToString(
+                JsonObject.serializer(),
+                buildJsonObject {
+                    put("skill_name", JsonPrimitive(skillName))
+                    put("enabled", JsonPrimitive(enabled))
+                },
+            ),
+            serializer = JsonObject.serializer(),
+            scope = "skill",
+        )
+    }
+
     suspend fun createPersona(personaId: String, prompt: String) {
         client.post(
             path = "api/v1/personas",
@@ -315,6 +416,48 @@ class AstrApi(private val client: AstrClient) {
     suspend fun deletePersona(personaId: String) {
         client.delete(
             path = "api/v1/personas/$personaId",
+            serializer = JsonObject.serializer(),
+            scope = "persona",
+        )
+    }
+
+    suspend fun personaFolders(): List<PersonaFolder> = client.get(
+        path = "api/v1/persona-folders",
+        serializer = ListSerializer(PersonaFolder.serializer()),
+        scope = "persona",
+    )
+
+    /** `folder_id` 传 null 表示移回未分组。 */
+    suspend fun movePersona(personaId: String, folderId: String?) {
+        client.post(
+            path = "api/v1/personas/move",
+            body = AstrClient.json.encodeToString(
+                JsonObject.serializer(),
+                buildJsonObject {
+                    put("persona_id", JsonPrimitive(personaId))
+                    put("folder_id", folderId?.let { JsonPrimitive(it) } ?: JsonNull)
+                },
+            ),
+            serializer = JsonObject.serializer(),
+            scope = "persona",
+        )
+    }
+
+    suspend fun createPersonaFolder(name: String) {
+        client.post(
+            path = "api/v1/persona-folders",
+            body = AstrClient.json.encodeToString(
+                JsonObject.serializer(),
+                buildJsonObject { put("name", JsonPrimitive(name)) },
+            ),
+            serializer = JsonObject.serializer(),
+            scope = "persona",
+        )
+    }
+
+    suspend fun deletePersonaFolder(folderId: String) {
+        client.delete(
+            path = "api/v1/persona-folders/$folderId",
             serializer = JsonObject.serializer(),
             scope = "persona",
         )
