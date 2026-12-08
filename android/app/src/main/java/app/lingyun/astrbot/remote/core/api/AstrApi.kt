@@ -320,6 +320,18 @@ class AstrApi(private val client: AstrClient) {
         )
     }
 
+    suspend fun chatSessions(): ChatSessionsPage = client.get(
+        path = "api/v1/chat/sessions?page=1&page_size=50",
+        serializer = ChatSessionsPage.serializer(),
+        scope = "chat",
+    )
+
+    suspend fun chatSession(sessionId: String): ChatSessionDetail = client.get(
+        path = "api/v1/chat/sessions/$sessionId?page=1&page_size=200",
+        serializer = ChatSessionDetail.serializer(),
+        scope = "chat",
+    )
+
     /** 市场接口直接返回 registry 原始 JSON，筛选只能客户端自己做。 */
     suspend fun marketRaw(): JsonElement = client.get(
         path = "api/v1/plugins/market",

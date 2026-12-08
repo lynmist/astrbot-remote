@@ -50,6 +50,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import app.lingyun.astrbot.remote.ui.adapters.AdapterEditorScreen
 import app.lingyun.astrbot.remote.ui.adapters.AdaptersScreen
+import app.lingyun.astrbot.remote.ui.chat.ChatScreen
 import app.lingyun.astrbot.remote.ui.connections.ConnectionEditorScreen
 import app.lingyun.astrbot.remote.ui.connections.ConnectionsScreen
 import app.lingyun.astrbot.remote.ui.deck.DeckScreen
@@ -129,8 +130,15 @@ fun AstrBotApp(
                 .fillMaxSize(),
         ) {
             destinations
-                .filter { it.route != "links" && it.route != "deck" && it.route != "manage" }
+                .filter { it.route != "links" && it.route != "deck" && it.route != "manage" && it.route != "chat" }
                 .forEach { dest -> composable(dest.route) { PlaceholderScreen(dest.label) } }
+            composable("chat") {
+                ChatScreen(
+                    onOpenConnections = {
+                        nav.navigate("links") { launchSingleTop = true }
+                    },
+                )
+            }
             composable("manage") {
                 ManageScreen(
                     onOpenAdapters = { nav.navigate("adapters") },

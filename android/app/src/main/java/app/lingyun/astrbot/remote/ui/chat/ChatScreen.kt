@@ -1,0 +1,224 @@
+package app.lingyun.astrbot.remote.ui.chat
+
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+
+@Composable
+fun ChatScreen(
+    onOpenConnections: () -> Unit,
+    viewModel: ChatViewModel = hiltViewModel(),
+) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val colors = MaterialTheme.colorScheme
+    var picking by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) { viewModel.load() }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 24.dp)) {
+            Text(
+                text = "CHAT",
+                fontSize = 10.sp,
+                letterSpacing = 1.6.sp,
+                fontFamily = FontFamily.Monospace,
+                color = colors.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("聊天", style = MaterialTheme.typography.headlineLarge, color = colors.onBackground)
+                Spacer(Modifier.weight(1f))
+                TextButton(onClick = { picking = true }, enabled = state.sessions.isNotEmpty()) {
+                    Text("切换", fontSize = 12.sp)
+                }
+                TextButton(onClick = { viewModel.refresh() }) {
+                    Text(if (state.loading) "刷新中" else "刷新", fontSize = 12.sp)
+                }
+            }
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = state.activeSession?.title ?: "还没有会话",
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(14.dp))
+            HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.45f))
+        }
+
+        when {
+            state.locked -> LockedCard(onOpenConnections)
+
+            state.error != null -> Text(
+                text = state.error ?: "",
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.error,
+                modifier = Modifier.padding(horizontal = 20.dp),
+            )
+
+            state.loading && state.messages.isEmpty() -> Text(
+                text = "读取中…",
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+            )
+
+            state.messages.isEmpty() -> Text(
+                text = "这个会话还没有消息。发送消息的输入框在下一批接入（SSE 流式）。",
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+            )
+
+            else -> LazyColumn(modifier = Modifier.fillMaxSize()) {
+                items(items = state.messages, key = { it.id }) { message ->
+                    MessageRow(message)
+                }
+                item { Spacer(Modifier.height(24.dp)) }
+            }
+        }
+    }
+
+    if (picking) {
+        AlertDialog(
+            onDismissRequest = { picking = false },
+            title = { Text("选择会话") },
+            text = {
+                Column {
+                    state.sessions.take(12).forEach { session ->
+                        TextButton(
+                            onClick = {
+                                picking = false
+                                viewModel.select(session)
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                Text(
+                                    text = session.title,
+                                    fontSize = 13.sp,
+                                    color = colors.onBackground,
+                                )
+                                Text(
+                                    text = session.id.take(8),
+                                    fontSize = 10.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    color = colors.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { picking = false }) { Text("取消") }
+            },
+        )
+    }
+}
+
+@Composable
+private fun MessageRow(message: ChatViewModel.UiMessage) {
+    val colors = MaterialTheme.colorScheme
+    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = if (message.mine) "我" else (message.sender ?: "Bot"),
+                fontSize = 10.sp,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = if (message.mine) FontWeight.Normal else FontWeight.Medium,
+                color = colors.onSurfaceVariant,
+            )
+            Spacer(Modifier.weight(1f))
+            Text(
+                text = "#${message.id}",
+                fontSize = 9.sp,
+                fontFamily = FontFamily.Monospace,
+                color = colors.onSurfaceVariant,
+            )
+        }
+        Spacer(Modifier.height(4.dp))
+        if (message.text.isNotBlank()) {
+            Text(
+                text = message.text,
+                fontSize = 14.sp,
+                lineHeight = 21.sp,
+                color = colors.onBackground,
+            )
+        }
+        message.reasoning?.let { reasoning ->
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = "思考 · ${reasoning.length} 字",
+                fontSize = 10.sp,
+                color = colors.onSurfaceVariant,
+            )
+        }
+        if (message.tools.isNotEmpty()) {
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = "工具 · ${message.tools.joinToString(", ")}",
+                fontSize = 10.sp,
+                fontFamily = FontFamily.Monospace,
+                color = colors.onSurfaceVariant,
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.25f))
+    }
+}
+
+@Composable
+private fun LockedCard(onOpenConnections: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Column(
+        modifier = Modifier
+            .padding(horizontal = 20.dp)
+            .fillMaxWidth()
+            .border(1.dp, colors.outline.copy(alpha = 0.6f))
+            .padding(18.dp),
+    ) {
+        Text("LOCKED", fontSize = 10.sp, letterSpacing = 1.6.sp, fontFamily = FontFamily.Monospace, color = colors.error)
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = "聊天需要管理员会话。",
+            style = MaterialTheme.typography.bodyMedium,
+            color = colors.onBackground,
+        )
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = "会话历史按创建者隔离，API Key 的身份是 api_key:<id>，读不到你自己的会话。去连接页登录管理员账号即可。",
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(6.dp))
+        TextButton(onClick = onOpenConnections) {
+            Text("去连接页", fontSize = 12.sp)
+        }
+    }
+}
