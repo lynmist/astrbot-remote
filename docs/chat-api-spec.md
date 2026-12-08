@@ -128,3 +128,22 @@ Decisive caveat: an API key's identity is `api_key:<key_id>` (`auth.py:166`), wh
 
 ## 10. SSE from OkHttp
 No request headers are required: `GZipMiddleware` skips `text/event-stream` (`app.py:98-100`) and the routes set their own cache/transfer headers. Send `Accept: text/event-stream`, `Content-Type: application/json`, `Cache-Control: no-cache`; set `readTimeout(0)` (idle heartbeats ~1/s); response `Content-Type: text/event-stream; charset=utf-8`. Read line-by-line, skip lines starting with `:`, parse only `data: ` payloads, stop on `type:"end"`. To resume after a disconnect use `GET /chat/runs/{run_id}/stream` — never re-POST the message (it would persist a duplicate user turn, `chat_service.py:1424-1432`).
+
+## 11. Chat config profiles
+`GET /api/v1/chat/configs` (`chat.py:546-552`, scope `chat`) → `ok(config_profiles.list_profiles())`, and `ConfigService.list_profiles` is just `{"info_list": self.acm.get_conf_list()}` (`config_service.py:623-624`). Item = `ConfInfo` = `{id,name,path}` (`astrbot_config_mgr.py:14-32`); the built-in profile `{id:"default",name:"default",path:<ASTRBOT_CONFIG_PATH>}` is **always appended last**:
+```json
+{"status":"ok","message":null,"data":{"info_list":[
+  {"id":"0b2c…","name":"工作用","path":"data/abconf_0b2c….json"},
+  {"id":"default","name":"default","path":"data/cmd_config.json"}]}}
+```
+Sending with `config_id` rewrites the session's config route (`open_api_service.py:313-340`); omit it to keep the current profile. There is no `config_profile_id` field anywhere — only `config_id`/`config_name` on `POST /api/v1/chat` (`schemas.py:237-249`). Profile CRUD lives at `/api/v1/config-profiles*` (`api/config_profiles.py`) but needs `config` scope and is out of the chat screen's flow.
+
+## 12. IM push
+- `GET /api/v1/im/bots` (scope `im`, `open_api.py` around `:318-325`) → `ok(service.get_bots())` = `{"bot_ids":["qq-main","tg"]}` — this reads `astrbot_config["platform"]`, so **offline platforms still appear** (`open_api_service.py:709-722`).
+- `POST /api/v1/im/messages` (scope `im`) body `{"umo":"…","message":"hi"}` (`schemas.py:256-259`); either missing key → `{"status":"error","message":"Missing key: …"}`. `message` may be a string or a parts array and is converted by `build_message_chain_from_payload(..., strict=True)` (`open_api_service.py:669-706`), i.e. the same parts as chat (`plain`/`image`/`file`…); a bare string becomes `[{"type":"plain","text":…}]`.
+- `umo` = `platform_id:message_type:session_id` with `message_type ∈ {GroupMessage, FriendMessage, OtherMessage}` (`message_session.py:2-31`). The platform must currently be running or the call fails with `Bot not found or not running for platform: <id>`; a bad shape gives `Invalid umo: …`.
+- Success: `{"status":"ok","message":null,"data":{}}`.
+
+## 13. Rendering history images
+Image/file parts carry `attachment_id` (`message_parts_helper.py:543-560`; storage parts keep `{type,attachment_id,filename,stored_filename?}`). Fetch bytes with `GET /api/v1/files/{attachment_id}/content`, scope `file` (`files.py:175-186`); the response is a **raw file** (`FileResponse` with the attachment MIME), not the JSON envelope, so it must not go through the envelope decoder. Reuse the connection's auth carrier (`X-API-Key` or the JWT cookie) and its pinned-certificate OkHttp client.
+

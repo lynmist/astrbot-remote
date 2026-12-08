@@ -30,6 +30,7 @@ fun ManageScreen(
     onOpenSkills: () -> Unit,
     onOpenMcp: () -> Unit,
     onOpenMarket: () -> Unit,
+    onOpenIm: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
 
@@ -76,10 +77,12 @@ fun ManageScreen(
         HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.45f))
         ManageRow(index = "08", title = "插件市场", subtitle = "从 registry 搜索并安装", onClick = onOpenMarket)
         HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.45f))
+        ManageRow(index = "09", title = "消息推送", subtitle = "直接发文本到群或私聊", onClick = onOpenIm)
+        HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.45f))
 
         Spacer(Modifier.height(20.dp))
         Text(
-            text = "MCP、知识库、定时任务、更新、备份、日志会按 M5 的顺序接到这里，顺序固定，不再加层级。",
+            text = "知识库、定时任务、更新、备份、日志会按 M5 的顺序接到这里，顺序固定，不再加层级。",
             fontSize = 10.5.sp,
             lineHeight = 16.sp,
             color = colors.onSurfaceVariant,

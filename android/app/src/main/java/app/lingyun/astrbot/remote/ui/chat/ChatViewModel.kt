@@ -1,14 +1,17 @@
 package app.lingyun.astrbot.remote.ui.chat
 
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.lingyun.astrbot.remote.core.api.AstrApi
+import app.lingyun.astrbot.remote.core.api.ChatConfig
 import app.lingyun.astrbot.remote.core.api.ChatMessage
 import app.lingyun.astrbot.remote.core.api.ChatSession
 import app.lingyun.astrbot.remote.core.api.JsonTree
 import app.lingyun.astrbot.remote.core.conn.ActiveConnection
 import app.lingyun.astrbot.remote.core.net.AstrBaseUrl
 import app.lingyun.astrbot.remote.core.net.AstrClient
+import app.lingyun.astrbot.remote.core.net.AttachmentImages
 import app.lingyun.astrbot.remote.core.net.FileUploader
 import app.lingyun.astrbot.remote.core.net.PinnedTls
 import app.lingyun.astrbot.remote.core.net.SseClient
@@ -36,6 +39,9 @@ class ChatViewModel @Inject constructor(
 
     data class Attachment(val id: String, val name: String, val image: Boolean)
 
+    /** 历史消息里的附件；图片走 `id` 拉字节，其它只显示文件名。 */
+    data class UiAttachment(val id: String, val name: String, val image: Boolean)
+
     data class UiMessage(
         val id: Long,
         val mine: Boolean,
@@ -43,7 +49,7 @@ class ChatViewModel @Inject constructor(
         val text: String,
         val reasoning: String?,
         val tools: List<String>,
-        val attachments: List<String> = emptyList(),
+        val attachments: List<UiAttachment> = emptyList(),
     )
 
     data class UiState(
@@ -61,10 +67,42 @@ class ChatViewModel @Inject constructor(
         val quote: UiMessage? = null,
         val attachment: Attachment? = null,
         val uploading: Boolean = false,
-    )
+        val configs: List<ChatConfig> = emptyList(),
+        val configId: String? = null,
+    ) {
+        val configTitle: String
+            get() = configs.firstOrNull { it.id == configId }?.title ?: "默认"
+    }
 
     private val _state = MutableStateFlow(UiState())
     val state: StateFlow<UiState> = _state
+
+    private val images = AttachmentImages()
+
+    /** 同一台服务器只拼一次带证书固定的 client，图片加载直接复用它的连接池。 */
+    private var pinnedClient: OkHttpClient? = null
+    private var pinnedFor: String? = null
+
+    private fun clientFor(fingerprint: String?): OkHttpClient {
+        val cached = pinnedClient
+        if (cached != null && pinnedFor == fingerprint) return cached
+        return PinnedTls.client(http, fingerprint).also {
+            pinnedFor = fingerprint
+            pinnedClient = it
+        }
+    }
+
+    /** 消息里图片按 attachment_id 带鉴权拉，失败返回 null 交给界面兜底。 */
+    suspend fun image(attachmentId: String): ImageBitmap? {
+        val profile = ActiveConnection.profile(store) ?: return null
+        val base = runCatching { AstrBaseUrl.parse(profile.baseUrl) }.getOrNull() ?: return null
+        return images.load(
+            client = clientFor(profile.certFingerprint),
+            base = base,
+            headers = ActiveConnection.authHeaders(profile),
+            attachmentId = attachmentId,
+        )
+    }
 
     fun load() {
         refresh()
@@ -103,9 +141,24 @@ class ChatViewModel @Inject constructor(
                 ?.takeIf { current -> page.sessions.any { it.id == current.id } }
                 ?: page.sessions.firstOrNull()
 
-            _state.update { it.copy(sessions = page.sessions, activeSession = active) }
+            // 配置档读不到不影响聊天，退化成「默认」即可。
+            val configs = runCatching { api.chatConfigs() }.getOrDefault(emptyList())
+
+            _state.update {
+                it.copy(
+                    sessions = page.sessions,
+                    activeSession = active,
+                    configs = configs,
+                    configId = it.configId?.takeIf { id -> configs.any { config -> config.id == id } },
+                )
+            }
             if (active != null) loadHistory(api, active) else _state.update { it.copy(loading = false) }
         }
+    }
+
+    /** 传 null 表示用服务端当前配置，发消息时不带 config_id。 */
+    fun selectConfig(config: ChatConfig?) {
+        _state.update { it.copy(configId = config?.id?.takeIf { id -> id.isNotBlank() }) }
     }
 
     fun select(session: ChatSession) {
@@ -228,6 +281,8 @@ class ChatViewModel @Inject constructor(
                         },
                     )
                     put("session_id", JsonPrimitive(session.id))
+                    // 不带 config_id = 用服务端当前配置；带上才切换这个会话的配置档。
+                    current.configId?.let { id -> put("config_id", JsonPrimitive(id)) }
                 },
             )
 
@@ -422,13 +477,13 @@ class ChatViewModel @Inject constructor(
 
         val attachments = parts.mapNotNull { part ->
             val obj = part as? JsonObject ?: return@mapNotNull null
-            when (JsonTree.stringOf(obj["type"])) {
-                "image", "file", "record", "video" ->
-                    JsonTree.stringOf(obj["filename"]).ifBlank { JsonTree.stringOf(obj["attachment_id"]) }
-                        .takeIf { it.isNotBlank() }
+            val type = JsonTree.stringOf(obj["type"])
+            if (type !in MEDIA_PARTS) return@mapNotNull null
 
-                else -> null
-            }
+            val id = JsonTree.stringOf(obj["attachment_id"])
+            val name = JsonTree.stringOf(obj["filename"]).ifBlank { id }
+            if (id.isBlank() && name.isBlank()) null
+            else UiAttachment(id = id, name = name, image = type == "image")
         }
 
         return UiMessage(
@@ -440,5 +495,9 @@ class ChatViewModel @Inject constructor(
             tools = tools,
             attachments = attachments,
         )
+    }
+
+    private companion object {
+        val MEDIA_PARTS = setOf("image", "file", "record", "video")
     }
 }

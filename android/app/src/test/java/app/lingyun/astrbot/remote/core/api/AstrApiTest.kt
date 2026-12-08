@@ -449,6 +449,48 @@ class AstrApiTest {
     }
 
     @Test
+    fun `chat configs keep the built-in default profile`() {
+        server.enqueue(
+            json(
+                """
+                {"status":"ok","message":null,"data":{"info_list":[
+                  {"id":"abconf-1","name":"工作用","path":"data/abconf_1.json"},
+                  {"id":"default","name":"default","path":"data/cmd_config.json"}
+                ]}}
+                """.trimIndent(),
+            ),
+        )
+
+        val configs = runBlocking { api(AstrCredential.Session("jwt")).chatConfigs() }
+
+        assertEquals(2, configs.size)
+        assertEquals("工作用", configs[0].title)
+        assertEquals("default", configs[1].id)
+        assertEquals("default", configs[1].title)
+        assertEquals("/api/v1/chat/configs", server.takeRequest().path)
+    }
+
+    @Test
+    fun `im bots and push use the umo form`() {
+        server.enqueue(json("""{"status":"ok","message":null,"data":{"bot_ids":["qq-main"]}}"""))
+        server.enqueue(json("""{"status":"ok","message":null,"data":{}}"""))
+
+        runBlocking {
+            val api = api()
+            assertEquals(listOf("qq-main"), api.imBots())
+            api.sendImMessage("qq-main:GroupMessage:123456", "hi")
+        }
+
+        assertEquals("/api/v1/im/bots", server.takeRequest().path)
+        val post = server.takeRequest()
+        assertEquals("POST", post.method)
+        assertEquals("/api/v1/im/messages", post.path)
+        val body = post.body.readUtf8()
+        assertTrue(body.contains("\"umo\":\"qq-main:GroupMessage:123456\""))
+        assertTrue(body.contains("\"message\":\"hi\""))
+    }
+
+    @Test
     fun `plugin scope rejection keeps the scope for the locked screen`() {
         server.enqueue(json("""{"status":"error","message":"Insufficient API key scope"}""", code = 403))
 

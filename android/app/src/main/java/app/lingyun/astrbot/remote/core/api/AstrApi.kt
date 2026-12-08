@@ -362,6 +362,36 @@ class AstrApi(private val client: AstrClient) {
         )
     }
 
+    /** 配置档列表；`id = "default"` 表示服务端当前配置，发消息时不必带 config_id。 */
+    suspend fun chatConfigs(): List<ChatConfig> = client.get(
+        path = "api/v1/chat/configs",
+        serializer = ChatConfigsPayload.serializer(),
+        scope = "chat",
+    ).configs
+
+    /** 已配置的平台适配器 id；离线也算，真正发送时服务端才校验是否在跑。 */
+    suspend fun imBots(): List<String> = client.get(
+        path = "api/v1/im/bots",
+        serializer = ImBotsPayload.serializer(),
+        scope = "im",
+    ).botIds
+
+    /** 只发纯文本，`umo` 形如 `qq-main:GroupMessage:123456`。 */
+    suspend fun sendImMessage(umo: String, message: String) {
+        client.post(
+            path = "api/v1/im/messages",
+            body = AstrClient.json.encodeToString(
+                JsonObject.serializer(),
+                buildJsonObject {
+                    put("umo", JsonPrimitive(umo))
+                    put("message", JsonPrimitive(message))
+                },
+            ),
+            serializer = JsonObject.serializer(),
+            scope = "im",
+        )
+    }
+
     /** 市场接口直接返回 registry 原始 JSON，筛选只能客户端自己做。 */
     suspend fun marketRaw(): JsonElement = client.get(
         path = "api/v1/plugins/market",

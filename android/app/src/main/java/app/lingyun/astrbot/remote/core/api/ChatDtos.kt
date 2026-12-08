@@ -40,3 +40,23 @@ data class ChatMessage(
     @SerialName("created_at") val createdAt: String? = null,
     val content: JsonObject = JsonObject(emptyMap()),
 )
+
+/**
+ * `GET /chat/configs` → `{info_list:[{id,name,path}]}`，`config_profiles.list_profiles()`
+ * 把内置的 `default` 也塞在这份列表末尾（`astrbot_config_mgr.py:get_conf_list`）。
+ */
+@Serializable
+data class ChatConfigsPayload(
+    @SerialName("info_list") val infoList: List<ChatConfig> = emptyList(),
+) {
+    val configs: List<ChatConfig> get() = infoList
+}
+
+@Serializable
+data class ChatConfig(
+    val id: String = "",
+    val name: String = "",
+    val path: String? = null,
+) {
+    val title: String get() = name.ifBlank { id.ifBlank { "default" } }
+}

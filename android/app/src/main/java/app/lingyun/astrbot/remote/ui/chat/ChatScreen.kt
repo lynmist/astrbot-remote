@@ -2,6 +2,7 @@ package app.lingyun.astrbot.remote.ui.chat
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -23,13 +25,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -43,6 +49,7 @@ fun ChatScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val colors = MaterialTheme.colorScheme
     var picking by remember { mutableStateOf(false) }
+    var configPicking by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf<app.lingyun.astrbot.remote.core.api.ChatSession?>(null) }
     var deleting by remember { mutableStateOf<app.lingyun.astrbot.remote.core.api.ChatSession?>(null) }
     val context = LocalContext.current
@@ -105,7 +112,7 @@ fun ChatScreen(
             )
 
             state.messages.isEmpty() -> Text(
-                text = "这个会话还没有消息。发送消息的输入框在下一批接入（SSE 流式）。",
+                text = "这个会话还没有消息。在下面的输入框里发一条试试。",
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
@@ -113,7 +120,11 @@ fun ChatScreen(
 
             else -> LazyColumn(modifier = Modifier.weight(1f)) {
                 items(items = state.messages, key = { it.id }) { message ->
-                    MessageRow(message, onClick = { viewModel.quote(message) })
+                    MessageRow(
+                        message = message,
+                        onClick = { viewModel.quote(message) },
+                        loadImage = viewModel::image,
+                    )
                 }
                 if (state.streaming.isNotBlank()) {
                     item {
@@ -148,6 +159,32 @@ fun ChatScreen(
         }
 
         if (!state.locked) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                TextButton(
+                    onClick = { configPicking = true },
+                    enabled = state.configs.isNotEmpty(),
+                ) {
+                    Text(
+                        text = "配置 · ${state.configTitle}",
+                        fontSize = 10.sp,
+                        fontFamily = FontFamily.Monospace,
+                        color = colors.onSurfaceVariant,
+                    )
+                }
+                Spacer(Modifier.weight(1f))
+                if (state.configs.isEmpty()) {
+                    Text(
+                        text = "只读到默认配置",
+                        fontSize = 9.sp,
+                        color = colors.onSurfaceVariant,
+                    )
+                }
+            }
             state.quote?.let { quoted ->
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
@@ -166,19 +203,25 @@ fun ChatScreen(
                 }
             }
             state.attachment?.let { file ->
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 2.dp),
                 ) {
-                    Text(
-                        text = "附件 · ${file.name}",
-                        fontSize = 10.sp,
-                        color = colors.onSurfaceVariant,
-                        modifier = Modifier.weight(1f),
-                        maxLines = 1,
-                    )
-                    TextButton(onClick = { viewModel.clearAttachment() }) {
-                        Text("移除", fontSize = 10.sp)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = "附件 · ${file.name}",
+                            fontSize = 10.sp,
+                            color = colors.onSurfaceVariant,
+                            modifier = Modifier.weight(1f),
+                            maxLines = 1,
+                        )
+                        TextButton(onClick = { viewModel.clearAttachment() }) {
+                            Text("移除", fontSize = 10.sp)
+                        }
+                    }
+                    if (file.image) {
+                        RemoteImage(file.id, viewModel::image, maxHeight = 120.dp)
                     }
                 }
             }
@@ -253,6 +296,63 @@ fun ChatScreen(
         )
     }
 
+    if (configPicking) {
+        AlertDialog(
+            onDismissRequest = { configPicking = false },
+            title = { Text("对话配置") },
+            text = {
+                Column {
+                    TextButton(
+                        onClick = {
+                            configPicking = false
+                            viewModel.selectConfig(null)
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            Text(
+                                text = "默认配置",
+                                fontSize = 13.sp,
+                                color = if (state.configId == null) colors.tertiary else colors.onBackground,
+                            )
+                            Text(
+                                text = "服务端当前配置",
+                                fontSize = 10.sp,
+                                color = colors.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    state.configs.forEach { config ->
+                        TextButton(
+                            onClick = {
+                                configPicking = false
+                                viewModel.selectConfig(config)
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                Text(
+                                    text = config.title,
+                                    fontSize = 13.sp,
+                                    color = if (config.id == state.configId) colors.tertiary else colors.onBackground,
+                                )
+                                Text(
+                                    text = config.id,
+                                    fontSize = 10.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    color = colors.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { configPicking = false }) { Text("取消") }
+            },
+        )
+    }
+
     renaming?.let { session ->
         var name by remember(session.id) { mutableStateOf(session.displayName.orEmpty()) }
         AlertDialog(
@@ -296,7 +396,11 @@ fun ChatScreen(
 }
 
 @Composable
-private fun MessageRow(message: ChatViewModel.UiMessage, onClick: () -> Unit) {
+private fun MessageRow(
+    message: ChatViewModel.UiMessage,
+    onClick: () -> Unit,
+    loadImage: suspend (String) -> ImageBitmap?,
+) {
     val colors = MaterialTheme.colorScheme
     Column(
         modifier = Modifier
@@ -357,17 +461,63 @@ private fun MessageRow(message: ChatViewModel.UiMessage, onClick: () -> Unit) {
                 color = colors.onSurfaceVariant,
             )
         }
-        message.attachments.forEach { name ->
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = "附件 · $name",
-                fontSize = 10.sp,
-                fontFamily = FontFamily.Monospace,
-                color = colors.onSurfaceVariant,
-            )
+        message.attachments.forEach { file ->
+            if (file.image && file.id.isNotBlank()) {
+                RemoteImage(file.id, loadImage, maxHeight = 220.dp)
+            } else {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "附件 · ${file.name}",
+                    fontSize = 10.sp,
+                    fontFamily = FontFamily.Monospace,
+                    color = colors.onSurfaceVariant,
+                )
+            }
         }
         Spacer(Modifier.height(8.dp))
         HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.25f))
+    }
+}
+
+/** 图片按 attachment_id 带鉴权取字节；取不到就退化成一行提示，不打断整条消息。 */
+@Composable
+private fun RemoteImage(
+    attachmentId: String,
+    loadImage: suspend (String) -> ImageBitmap?,
+    maxHeight: Dp,
+) {
+    val colors = MaterialTheme.colorScheme
+    var settled by remember(attachmentId) { mutableStateOf(false) }
+    val bitmap by produceState<ImageBitmap?>(initialValue = null, attachmentId) {
+        value = loadImage(attachmentId)
+        settled = true
+    }
+
+    Spacer(Modifier.height(6.dp))
+    val loaded = bitmap
+    when {
+        loaded != null -> Image(
+            bitmap = loaded,
+            contentDescription = "图片",
+            contentScale = ContentScale.Fit,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = maxHeight),
+        )
+
+        settled -> Text(
+            text = "图片 · 加载失败",
+            fontSize = 10.sp,
+            fontFamily = FontFamily.Monospace,
+            color = colors.onSurfaceVariant,
+        )
+
+        else -> Text(
+            text = "图片 · 加载中…",
+            fontSize = 10.sp,
+            fontFamily = FontFamily.Monospace,
+            color = colors.onSurfaceVariant,
+        )
     }
 }
 
