@@ -40,6 +40,7 @@ class AdapterEditorViewModel @Inject constructor(
         val saving: Boolean = false,
         val types: List<TypeOption> = emptyList(),
         val existing: Boolean = false,
+        val botId: String = "",
         val type: String = "",
         val enabled: Boolean = true,
         val configText: String = "",
@@ -96,6 +97,7 @@ class AdapterEditorViewModel @Inject constructor(
                     loading = false,
                     types = options,
                     existing = true,
+                    botId = botId,
                     type = config.string("type") ?: "",
                     enabled = config.bool("enable") ?: true,
                     configText = pretty(config),
@@ -119,6 +121,10 @@ class AdapterEditorViewModel @Inject constructor(
         _state.update { it.copy(enabled = enabled) }
     }
 
+    fun setId(id: String) {
+        _state.update { it.copy(botId = id, error = null) }
+    }
+
     fun save(botId: String?) {
         val current = _state.value
         if (current.saving) return
@@ -129,9 +135,13 @@ class AdapterEditorViewModel @Inject constructor(
             return
         }
 
-        val id = botId ?: parsed.string("id")?.takeIf { it.isNotBlank() }
-        if (id.isNullOrBlank()) {
-            _state.update { it.copy(error = "配置里必须有 id") }
+        val id = (botId ?: current.botId).trim()
+        if (id.isBlank()) {
+            _state.update { it.copy(error = "请填写适配器 id") }
+            return
+        }
+        if (id.contains('/')) {
+            _state.update { it.copy(error = "id 里不能有斜杠，路径会被拆坏") }
             return
         }
         if (current.type.isBlank()) {

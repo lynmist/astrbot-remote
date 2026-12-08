@@ -61,7 +61,21 @@ fun ConnectionEditorScreen(
         }
     }
 
-    val current = draft ?: return
+    val current = draft
+    if (current == null) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 20.dp, vertical = 24.dp),
+        ) {
+            Text(
+                text = "读取连接…",
+                fontSize = 12.sp,
+                color = colors.onSurfaceVariant,
+            )
+        }
+        return
+    }
 
     Column(
         modifier = Modifier
@@ -172,7 +186,14 @@ fun ConnectionEditorScreen(
         )
 
         TextButton(
-            onClick = { viewModel.login(current, current.adminUsername.orEmpty(), current.adminPassword.orEmpty(), totp) },
+            onClick = {
+                viewModel.login(
+                    current,
+                    current.adminUsername.orEmpty(),
+                    current.adminPassword.orEmpty(),
+                    totp,
+                ) { updated -> draft = updated }
+            },
             enabled = !state.busy && !current.adminUsername.isNullOrBlank() && !current.adminPassword.isNullOrBlank(),
         ) {
             Text(text = if (state.busy) "登录中…" else "建立管理员会话", fontSize = 12.sp)
@@ -200,8 +221,7 @@ fun ConnectionEditorScreen(
                             baseUrl = normalized,
                             apiKey = current.apiKey?.trim()?.takeIf { it.isNotEmpty() },
                         ),
-                    )
-                    onDone()
+                    ) { onDone() }
                 }
             },
             modifier = Modifier.fillMaxWidth(),
@@ -227,8 +247,7 @@ fun ConnectionEditorScreen(
             confirmButton = {
                 TextButton(onClick = {
                     confirmDelete = false
-                    viewModel.delete(current.id)
-                    onDone()
+                    viewModel.delete(current.id) { onDone() }
                 }) { Text("删除") }
             },
             dismissButton = {

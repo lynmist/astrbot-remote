@@ -11,6 +11,7 @@ import app.lingyun.astrbot.remote.core.net.AstrClient
 import app.lingyun.astrbot.remote.core.net.AstrCredential
 import app.lingyun.astrbot.remote.core.net.AstrException
 import app.lingyun.astrbot.remote.core.profile.Profile
+import app.lingyun.astrbot.remote.core.profile.ProfileCorruptedException
 import app.lingyun.astrbot.remote.core.profile.ProfileStore
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.async
@@ -24,6 +25,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
 import okhttp3.OkHttpClient
 import javax.inject.Inject
 
@@ -45,6 +47,8 @@ class ConnectionsViewModel @Inject constructor(
     private val probes = MutableStateFlow<Map<String, ProbeResult>>(emptyMap())
     private val busy = MutableStateFlow(false)
     private val message = MutableStateFlow<String?>(null)
+    private val refreshLock = Mutex()
+    private val lastRenewalAttempt = mutableMapOf<String, Long>()
 
     val state: StateFlow<UiState> = combine(
         store.profiles(),
@@ -61,20 +65,27 @@ class ConnectionsViewModel @Inject constructor(
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UiState())
 
-    /** 并行探测所有连接，4s 一轮由页面驱动。 */
+    /** 并行探测所有连接，4s 一轮由页面驱动；上一轮没结束就跳过这一轮。 */
     fun refresh() {
         viewModelScope.launch {
-            val profiles = store.profiles().first()
-            if (profiles.isEmpty()) {
-                probes.value = emptyMap()
-                return@launch
+            if (!refreshLock.tryLock()) return@launch
+            try {
+                val profiles = store.profiles().first()
+                if (profiles.isEmpty()) {
+                    probes.value = emptyMap()
+                    return@launch
+                }
+                busy.value = true
+                val results = coroutineScope {
+                    profiles.map { profile -> async { profile.id to probe(profile) } }.awaitAll()
+                }
+                // 按 id 合并，避免旧一轮的整表覆盖掉新一轮结果。
+                val ids = profiles.map { it.id }.toSet()
+                probes.update { old -> old.filterKeys { it in ids } + results.toMap() }
+            } finally {
+                busy.value = false
+                refreshLock.unlock()
             }
-            busy.value = true
-            val results = coroutineScope {
-                profiles.map { profile -> async { profile.id to probe(profile) } }.awaitAll()
-            }
-            probes.value = results.toMap()
-            busy.value = false
         }
     }
 
@@ -82,23 +93,37 @@ class ConnectionsViewModel @Inject constructor(
         viewModelScope.launch { store.setActive(id) }
     }
 
-    fun delete(id: String) {
+    fun delete(id: String, onDeleted: () -> Unit = {}) {
         viewModelScope.launch {
-            store.delete(id)
-            probes.update { it - id }
+            try {
+                store.delete(id)
+                probes.update { it - id }
+                if (store.activeId().first() == id) {
+                    val next = store.profiles().first().firstOrNull()
+                    if (next != null) store.setActive(next.id) else store.clearActive()
+                }
+                onDeleted()
+            } catch (e: ProfileCorruptedException) {
+                message.value = e.message
+            }
         }
     }
 
-    fun save(profile: Profile) {
+    fun save(profile: Profile, onSaved: () -> Unit = {}) {
         viewModelScope.launch {
-            store.upsert(profile)
-            if (store.activeId().first() == null) store.setActive(profile.id)
-            message.value = "已保存"
-            refresh()
+            try {
+                store.upsert(profile)
+                if (store.activeId().first() == null) store.setActive(profile.id)
+                message.value = "已保存"
+                onSaved()
+                refresh()
+            } catch (e: ProfileCorruptedException) {
+                message.value = e.message
+            }
         }
     }
 
-    fun login(profile: Profile, username: String, password: String, code: String?) {
+    fun login(profile: Profile, username: String, password: String, code: String?, onSession: (Profile) -> Unit = {}) {
         viewModelScope.launch {
             busy.value = true
             message.value = null
@@ -113,15 +138,15 @@ class ConnectionsViewModel @Inject constructor(
                     password = password,
                     code = code?.trim()?.takeIf { it.isNotEmpty() },
                 )
-                store.upsert(
-                    profile.copy(
-                        adminUsername = username.trim(),
-                        adminPassword = password,
-                        jwt = session.token,
-                        jwtExpiresAt = System.currentTimeMillis() + JWT_TTL_MS,
-                    ),
+                val updated = profile.copy(
+                    adminUsername = username.trim(),
+                    adminPassword = password,
+                    jwt = session.token,
+                    jwtExpiresAt = System.currentTimeMillis() + JWT_TTL_MS,
                 )
+                store.upsert(updated)
                 message.value = "管理员会话已建立"
+                onSession(updated)
                 refresh()
             } catch (e: AstrException) {
                 message.value = e.message ?: "登录失败"
@@ -138,15 +163,20 @@ class ConnectionsViewModel @Inject constructor(
     private suspend fun probe(profile: Profile): ProbeResult {
         val first = runProbe(profile)
         if (!shouldRenew(profile, first)) return first
+        lastRenewalAttempt[profile.id] = System.currentTimeMillis()
         val renewed = runCatching { renewSession(profile) }.getOrNull() ?: return first
         return runProbe(renewed)
     }
 
-    /** Key 被吊销或 JWT 过期时，只要存过管理员密码就静默重登一次。 */
-    private fun shouldRenew(profile: Profile, result: ProbeResult): Boolean =
-        result.reachable && !result.authorized &&
-            !profile.adminUsername.isNullOrBlank() &&
-            !profile.adminPassword.isNullOrBlank()
+    /**
+     * Key 被吊销或 JWT 过期时，只要存过管理员密码就静默重登一次。
+     * 一分钟内只试一次：密码本身是错的时，不能让每轮 4 秒的刷新都去打 /auth/login。
+     */
+    private fun shouldRenew(profile: Profile, result: ProbeResult): Boolean {
+        if (!result.reachable || result.authorized) return false
+        if (profile.adminUsername.isNullOrBlank() || profile.adminPassword.isNullOrBlank()) return false
+        return System.currentTimeMillis() - (lastRenewalAttempt[profile.id] ?: 0L) > RENEW_INTERVAL_MS
+    }
 
     private suspend fun renewSession(profile: Profile): Profile {
         val client = AstrClient(
@@ -184,5 +214,6 @@ class ConnectionsViewModel @Inject constructor(
 
     private companion object {
         const val JWT_TTL_MS = 7L * 24 * 60 * 60 * 1000
+        const val RENEW_INTERVAL_MS = 60_000L
     }
 }

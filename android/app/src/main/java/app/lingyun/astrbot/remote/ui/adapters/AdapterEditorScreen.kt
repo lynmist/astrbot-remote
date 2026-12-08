@@ -99,6 +99,18 @@ fun AdapterEditorScreen(
         }
         Spacer(Modifier.height(12.dp))
 
+        OutlinedTextField(
+            value = state.botId,
+            onValueChange = viewModel::setId,
+            label = { Text("id") },
+            placeholder = { Text("qq-main") },
+            supportingText = { Text("平台实例的唯一 id，不能含斜杠", fontSize = 10.sp) },
+            singleLine = true,
+            enabled = botId == null,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Spacer(Modifier.height(12.dp))
+
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = "启用",

@@ -4,6 +4,8 @@ import app.lingyun.astrbot.remote.core.auth.SecretBox
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
@@ -34,9 +36,15 @@ interface StringStore {
     suspend fun put(key: String, value: String)
 }
 
+/** 密文存在但解不开（换机、清 KeyStore、系统升级让密钥失效）。 */
+class ProfileCorruptedException : Exception("本地连接档案无法解密，可能来自其他设备或已损坏")
+
 /**
  * 连接列表的读写。整份列表加密成一个字符串，所以 DataStore 文件里看不到 Key、密码、JWT。
- * 解不开（换机、清 KeyStore、格式过期）时返回空列表而不是崩，坏数据留给下次保存覆盖。
+ *
+ * 读改写全部串行化：探测触发的静默重登和用户手动保存会同时写，不串行就会用旧快照覆盖新数据。
+ * 读取失败时界面降级为空列表，但**写入会直接抛 [ProfileCorruptedException]**，避免把解不开的
+ * 档案覆盖成空。
  */
 class ProfileStore(
     private val store: StringStore,
@@ -44,29 +52,43 @@ class ProfileStore(
     private val json: Json = Json { ignoreUnknownKeys = true },
 ) {
 
-    fun profiles(): Flow<List<Profile>> = store.observe(KEY_PROFILES).map(::decode)
+    private val mutex = Mutex()
+
+    fun profiles(): Flow<List<Profile>> = store.observe(KEY_PROFILES).map(::decodeOrEmpty)
 
     fun activeId(): Flow<String?> = store.observe(KEY_ACTIVE)
+        .map { value -> value?.takeIf { it.isNotBlank() } }
 
-    suspend fun upsert(profile: Profile) {
-        val current = profiles().first()
+    suspend fun upsert(profile: Profile) = mutex.withLock {
+        val current = readStrict()
         write(current.filterNot { it.id == profile.id } + profile)
     }
 
-    suspend fun delete(id: String) {
-        val current = profiles().first()
+    suspend fun delete(id: String) = mutex.withLock {
+        val current = readStrict()
         write(current.filterNot { it.id == id })
     }
 
-    suspend fun setActive(id: String) {
+    suspend fun setActive(id: String) = mutex.withLock {
         store.put(KEY_ACTIVE, id)
+    }
+
+    suspend fun clearActive() = mutex.withLock {
+        store.put(KEY_ACTIVE, "")
+    }
+
+    private suspend fun readStrict(): List<Profile> {
+        val raw = store.observe(KEY_PROFILES).first()
+        if (raw.isNullOrBlank()) return emptyList()
+        return runCatching { json.decodeFromString(SERIALIZER, box.decrypt(raw)) }
+            .getOrElse { throw ProfileCorruptedException() }
     }
 
     private suspend fun write(list: List<Profile>) {
         store.put(KEY_PROFILES, box.encrypt(json.encodeToString(SERIALIZER, list)))
     }
 
-    private fun decode(raw: String?): List<Profile> {
+    private fun decodeOrEmpty(raw: String?): List<Profile> {
         if (raw.isNullOrBlank()) return emptyList()
         return runCatching { json.decodeFromString(SERIALIZER, box.decrypt(raw)) }
             .getOrElse { emptyList() }

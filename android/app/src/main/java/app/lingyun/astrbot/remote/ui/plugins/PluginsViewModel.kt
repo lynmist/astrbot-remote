@@ -31,6 +31,8 @@ class PluginsViewModel @Inject constructor(
     private val _state = MutableStateFlow(UiState())
     val state: StateFlow<UiState> = _state
 
+    private val toggling = MutableStateFlow<Set<String>>(emptySet())
+
     fun refresh() {
         viewModelScope.launch {
             val api = ActiveConnection.api(store, http)
@@ -56,12 +58,14 @@ class PluginsViewModel @Inject constructor(
     }
 
     fun toggle(plugin: PluginSummary, enabled: Boolean) {
+        if (plugin.name in toggling.value) return
+        toggling.update { it + plugin.name }
         _state.update { current ->
             current.copy(rows = current.rows.map { if (it.name == plugin.name) it.copy(activated = enabled) else it })
         }
         viewModelScope.launch {
-            val api = ActiveConnection.api(store, http) ?: return@launch
             try {
+                val api = ActiveConnection.api(store, http) ?: return@launch
                 api.setPluginEnabled(plugin.name, enabled)
                 _state.update { it.copy(message = "${plugin.title} 已${if (enabled) "启用" else "停用"}") }
                 refresh()
@@ -74,6 +78,8 @@ class PluginsViewModel @Inject constructor(
                         message = e.message ?: "切换失败",
                     )
                 }
+            } finally {
+                toggling.update { it - plugin.name }
             }
         }
     }

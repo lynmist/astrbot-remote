@@ -46,6 +46,9 @@ class AdaptersViewModel @Inject constructor(
     private val _state = MutableStateFlow(UiState(loading = true))
     val state: StateFlow<UiState> = _state
 
+    /** 每行同一时间只允许一个切换请求，连点不会发出多个 PATCH。 */
+    private val toggling = MutableStateFlow<Set<String>>(emptySet())
+
     fun refresh() {
         viewModelScope.launch {
             val api = currentApi() ?: run {
@@ -94,6 +97,8 @@ class AdaptersViewModel @Inject constructor(
     }
 
     fun toggle(row: Row) {
+        if (row.bot.id in toggling.value) return
+        toggling.update { it + row.bot.id }
         val target = !row.bot.enable
         // 先改本地，失败再翻回来：开关不该等一个来回。
         _state.update { current ->
@@ -104,6 +109,7 @@ class AdaptersViewModel @Inject constructor(
                 val api = currentApi() ?: return@launch
                 api.setBotEnabled(row.bot.id, target)
                 _state.update { it.copy(message = "${row.typeTitle} 已${if (target) "启用" else "停用"}") }
+                refresh()
             } catch (e: AstrException) {
                 _state.update { current ->
                     current.copy(
@@ -113,6 +119,8 @@ class AdaptersViewModel @Inject constructor(
                         message = e.message ?: "切换失败",
                     )
                 }
+            } finally {
+                toggling.update { it - row.bot.id }
             }
         }
     }

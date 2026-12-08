@@ -109,4 +109,14 @@ class ProfileStoreTest {
 
         assertTrue(profiles.profiles().first().isEmpty())
     }
+
+    @Test
+    fun `writing over an unreadable blob is refused`() = runBlocking {
+        store.put(ProfileStore.KEY_PROFILES, "not-a-box-blob")
+
+        val error = runCatching { profiles.upsert(profile("a")) }.exceptionOrNull()
+
+        assertTrue(error is ProfileCorruptedException)
+        assertEquals("not-a-box-blob", store.raw(ProfileStore.KEY_PROFILES))
+    }
 }

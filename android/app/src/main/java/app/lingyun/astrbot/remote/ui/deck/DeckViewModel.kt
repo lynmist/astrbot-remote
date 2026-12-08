@@ -38,8 +38,12 @@ class DeckViewModel @Inject constructor(
     private val _state = MutableStateFlow(UiState())
     val state: StateFlow<UiState> = _state
 
+    private var round = 0
+    private var lastVersionAt = 0L
+
     fun refresh() {
         viewModelScope.launch {
+            val current = ++round
             val profiles = store.profiles().first()
             val activeId = store.activeId().first()
             val profile = profiles.firstOrNull { it.id == activeId } ?: profiles.firstOrNull()
@@ -67,12 +71,23 @@ class DeckViewModel @Inject constructor(
             val startTime = runCatching { api.startTime() }.getOrNull()
             val rtt = if (startTime != null) (System.nanoTime() - started) / 1_000_000 else null
 
-            val version = runCatching { api.version().version }.getOrNull()
+            // 版本号很少变，一分钟拉一次就够了，不必每轮都问。
+            val now = System.currentTimeMillis()
+            val version = if (now - lastVersionAt > VERSION_INTERVAL_MS) {
+                lastVersionAt = now
+                runCatching { api.version().version }.getOrNull()
+            } else {
+                _state.value.version
+            }
+
             val statsResult = runCatching { api.stats() }
             val stats = statsResult.getOrNull()
             val failure = statsResult.exceptionOrNull()
-            val nowSeconds = System.currentTimeMillis() / 1000
+            val nowSeconds = now / 1000
             val bootedAt = stats?.startTime?.takeIf { it > 0 } ?: startTime?.takeIf { it > 0 }
+
+            // 慢网下会有多轮并发，只让最后一轮落地，避免旧结果把新状态盖回去。
+            if (current != round) return@launch
 
             _state.update { old ->
                 old.copy(
@@ -90,5 +105,6 @@ class DeckViewModel @Inject constructor(
 
     private companion object {
         const val SAMPLES = 24
+        const val VERSION_INTERVAL_MS = 60_000L
     }
 }

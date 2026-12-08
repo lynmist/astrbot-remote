@@ -50,6 +50,8 @@ class ProvidersViewModel @Inject constructor(
     private val _detail = MutableStateFlow(Detail())
     val detail: StateFlow<Detail> = _detail
 
+    private val toggling = MutableStateFlow<Set<String>>(emptySet())
+
     fun refresh() {
         viewModelScope.launch {
             val api = ActiveConnection.api(store, http)
@@ -98,6 +100,8 @@ class ProvidersViewModel @Inject constructor(
     }
 
     fun toggle(provider: ProviderSummary, enabled: Boolean) {
+        if (provider.id in toggling.value) return
+        toggling.update { it + provider.id }
         val previous = provider.enable
         _detail.update { current ->
             current.copy(
@@ -107,8 +111,8 @@ class ProvidersViewModel @Inject constructor(
             )
         }
         viewModelScope.launch {
-            val api = ActiveConnection.api(store, http) ?: return@launch
             try {
+                val api = ActiveConnection.api(store, http) ?: return@launch
                 api.setProviderEnabled(provider.id, enabled)
                 _detail.update { it.copy(message = "${provider.title} 已${if (enabled) "启用" else "停用"}") }
                 refresh()
@@ -121,6 +125,8 @@ class ProvidersViewModel @Inject constructor(
                         message = e.message ?: "切换失败",
                     )
                 }
+            } finally {
+                toggling.update { it - provider.id }
             }
         }
     }
