@@ -491,6 +491,18 @@ class AstrApiTest {
     }
 
     @Test
+    fun `umo joins platform type and session without spaces`() {
+        assertEquals(
+            "qq-main:GroupMessage:123456",
+            ImUmo.of(" qq-main ", ImUmo.GROUP, " 123456 "),
+        )
+        assertEquals(
+            "qq-main:FriendMessage:42",
+            ImUmo.of("qq-main", ImUmo.FRIEND, "42"),
+        )
+    }
+
+    @Test
     fun `plugin scope rejection keeps the scope for the locked screen`() {
         server.enqueue(json("""{"status":"error","message":"Insufficient API key scope"}""", code = 403))
 

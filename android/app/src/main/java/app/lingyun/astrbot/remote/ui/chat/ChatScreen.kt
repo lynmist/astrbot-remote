@@ -167,7 +167,6 @@ fun ChatScreen(
             ) {
                 TextButton(
                     onClick = { configPicking = true },
-                    enabled = state.configs.isNotEmpty(),
                 ) {
                     Text(
                         text = "配置 · ${state.configTitle}",

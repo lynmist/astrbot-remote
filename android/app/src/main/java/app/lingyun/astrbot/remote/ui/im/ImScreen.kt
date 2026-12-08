@@ -71,7 +71,7 @@ fun ImScreen(viewModel: ImViewModel = hiltViewModel()) {
             state.loading -> Hint("读取平台列表…")
 
             state.bots.isEmpty() -> {
-                Hint("没有配置平台适配器。先到「管理 · 适配器」接入一个。")
+                Hint(state.error ?: "没有配置平台适配器。先到「管理 · 适配器」接入一个。")
                 TextButton(onClick = { viewModel.load() }) { Text("重试", fontSize = 12.sp) }
             }
 
@@ -144,7 +144,7 @@ fun ImScreen(viewModel: ImViewModel = hiltViewModel()) {
             )
         }
 
-        state.error?.let { message ->
+        state.error?.takeIf { state.bots.isNotEmpty() }?.let { message ->
             Spacer(Modifier.height(4.dp))
             Text(
                 text = message,
