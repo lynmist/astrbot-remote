@@ -34,8 +34,9 @@ jobs:
         working-directory: android
         shell: bash
         run: |
+          set +e
           set -o pipefail
-          gradle :app:testDebugUnitTest --no-daemon --stacktrace 2>&1 | tee /tmp/gradle-test.log
+          gradle :app:testDebugUnitTest --no-daemon --stacktrace --console=plain 2>&1 | tee /tmp/gradle-test.log
           status=$?
           if [ "$status" -ne 0 ]; then
             grep -E "^e: |error:|FAILED|Compilation error" /tmp/gradle-test.log | head -60 | while IFS= read -r line; do
