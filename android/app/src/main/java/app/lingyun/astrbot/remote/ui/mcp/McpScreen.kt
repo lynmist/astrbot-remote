@@ -101,11 +101,9 @@ fun McpScreen(viewModel: McpViewModel = hiltViewModel()) {
                         }
                     }
                     row.enabled?.let { enabled ->
-                        Text(
-                            text = if (enabled) "启用" else "停用",
-                            fontSize = 10.sp,
-                            fontFamily = FontFamily.Monospace,
-                            color = colors.onSurfaceVariant,
+                        androidx.compose.material3.Switch(
+                            checked = enabled,
+                            onCheckedChange = { viewModel.toggle(row, it) },
                         )
                     }
                 }

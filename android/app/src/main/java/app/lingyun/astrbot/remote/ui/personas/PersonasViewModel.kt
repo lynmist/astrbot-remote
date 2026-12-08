@@ -61,4 +61,35 @@ class PersonasViewModel @Inject constructor(
             }
         }
     }
+
+    fun create(personaId: String, prompt: String) {
+        val id = personaId.trim()
+        if (id.isBlank()) {
+            _state.update { it.copy(message = "persona_id 不能为空") }
+            return
+        }
+        viewModelScope.launch {
+            val api = ActiveConnection.api(store, http) ?: return@launch
+            try {
+                api.createPersona(id, prompt)
+                _state.update { it.copy(message = "已创建 $id") }
+                refresh()
+            } catch (e: AstrException) {
+                _state.update { it.copy(message = e.message ?: "创建失败") }
+            }
+        }
+    }
+
+    fun delete(personaId: String) {
+        viewModelScope.launch {
+            val api = ActiveConnection.api(store, http) ?: return@launch
+            try {
+                api.deletePersona(personaId)
+                _state.update { it.copy(message = "已删除 $personaId") }
+                refresh()
+            } catch (e: AstrException) {
+                _state.update { it.copy(message = e.message ?: "删除失败") }
+            }
+        }
+    }
 }

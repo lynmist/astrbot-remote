@@ -35,6 +35,8 @@ fun PersonasScreen(viewModel: PersonasViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val colors = MaterialTheme.colorScheme
     var editing by remember { mutableStateOf<Persona?>(null) }
+    var creating by remember { mutableStateOf(false) }
+    var pendingDelete by remember { mutableStateOf<Persona?>(null) }
 
     LaunchedEffect(Unit) { viewModel.refresh() }
 
@@ -59,6 +61,7 @@ fun PersonasScreen(viewModel: PersonasViewModel = hiltViewModel()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("人格", style = MaterialTheme.typography.headlineLarge, color = colors.onBackground)
                 Spacer(Modifier.weight(1f))
+                TextButton(onClick = { creating = true }) { Text("新建", fontSize = 12.sp) }
                 TextButton(onClick = { viewModel.refresh() }) {
                     Text(if (state.loading) "刷新中" else "刷新", fontSize = 12.sp)
                 }
@@ -107,8 +110,13 @@ fun PersonasScreen(viewModel: PersonasViewModel = hiltViewModel()) {
                         maxLines = 2,
                     )
                     Spacer(Modifier.height(4.dp))
-                    TextButton(onClick = { editing = persona }) {
-                        Text("编辑提示词", fontSize = 11.sp)
+                    Row {
+                        TextButton(onClick = { editing = persona }) {
+                            Text("编辑提示词", fontSize = 11.sp)
+                        }
+                        TextButton(onClick = { pendingDelete = persona }) {
+                            Text("删除", fontSize = 11.sp, color = colors.error)
+                        }
                     }
                 }
                 HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.35f))
@@ -145,6 +153,56 @@ fun PersonasScreen(viewModel: PersonasViewModel = hiltViewModel()) {
                 }) { Text("保存") }
             },
             dismissButton = { TextButton(onClick = { editing = null }) { Text("取消") } },
+        )
+    }
+
+    if (creating) {
+        var newId by remember { mutableStateOf("") }
+        var newPrompt by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { creating = false },
+            title = { Text("新建人格") },
+            text = {
+                Column {
+                    OutlinedTextField(
+                        value = newId,
+                        onValueChange = { newId = it },
+                        label = { Text("persona_id") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = newPrompt,
+                        onValueChange = { newPrompt = it },
+                        label = { Text("系统提示词") },
+                        minLines = 4,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    creating = false
+                    viewModel.create(newId, newPrompt)
+                }) { Text("创建") }
+            },
+            dismissButton = { TextButton(onClick = { creating = false }) { Text("取消") } },
+        )
+    }
+
+    pendingDelete?.let { persona ->
+        AlertDialog(
+            onDismissRequest = { pendingDelete = null },
+            title = { Text("删除人格？") },
+            text = { Text("${persona.title} 的提示词、开场对话与工具绑定都会一起删掉。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingDelete = null
+                    viewModel.delete(persona.id)
+                }) { Text("删除") }
+            },
+            dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text("取消") } },
         )
     }
 }

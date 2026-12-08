@@ -37,6 +37,8 @@ class McpViewModel @Inject constructor(
     private val _state = MutableStateFlow(UiState())
     val state: StateFlow<UiState> = _state
 
+    private val toggling = MutableStateFlow<Set<String>>(emptySet())
+
     fun refresh() {
         viewModelScope.launch {
             val api = ActiveConnection.api(store, http) ?: run {
@@ -81,6 +83,32 @@ class McpViewModel @Inject constructor(
             }
 
             _state.update { it.copy(rows = rows, loading = false, error = null) }
+        }
+    }
+
+    fun toggle(row: McpRow, enabled: Boolean) {
+        if (row.name in toggling.value) return
+        toggling.update { it + row.name }
+        _state.update { current ->
+            current.copy(rows = current.rows.map { if (it.name == row.name) it.copy(enabled = enabled) else it })
+        }
+        viewModelScope.launch {
+            try {
+                val api = ActiveConnection.api(store, http) ?: return@launch
+                api.setMcpEnabled(row.name, enabled)
+                refresh()
+            } catch (e: Exception) {
+                _state.update { current ->
+                    current.copy(
+                        rows = current.rows.map {
+                            if (it.name == row.name) it.copy(enabled = row.enabled) else it
+                        },
+                        error = e.message ?: "切换失败",
+                    )
+                }
+            } finally {
+                toggling.update { it - row.name }
+            }
         }
     }
 }

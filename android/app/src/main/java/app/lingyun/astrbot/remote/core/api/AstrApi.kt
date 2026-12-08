@@ -273,6 +273,38 @@ class AstrApi(private val client: AstrClient) {
         scope = "mcp",
     )
 
+    suspend fun setMcpEnabled(serverName: String, enabled: Boolean) {
+        client.patch(
+            path = "api/v1/mcp/servers/$serverName/enabled",
+            body = AstrClient.json.encodeToString(EnabledPatch.serializer(), EnabledPatch(enabled)),
+            serializer = JsonObject.serializer(),
+            scope = "mcp",
+        )
+    }
+
+    suspend fun createPersona(personaId: String, prompt: String) {
+        client.post(
+            path = "api/v1/personas",
+            body = AstrClient.json.encodeToString(
+                JsonObject.serializer(),
+                buildJsonObject {
+                    put("persona_id", JsonPrimitive(personaId))
+                    put("system_prompt", JsonPrimitive(prompt))
+                },
+            ),
+            serializer = JsonObject.serializer(),
+            scope = "persona",
+        )
+    }
+
+    suspend fun deletePersona(personaId: String) {
+        client.delete(
+            path = "api/v1/personas/$personaId",
+            serializer = JsonObject.serializer(),
+            scope = "persona",
+        )
+    }
+
     /** 市场接口直接返回 registry 原始 JSON，筛选只能客户端自己做。 */
     suspend fun marketRaw(): JsonElement = client.get(
         path = "api/v1/plugins/market",
