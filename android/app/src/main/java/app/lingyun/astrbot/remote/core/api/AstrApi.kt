@@ -332,6 +332,16 @@ class AstrApi(private val client: AstrClient) {
         scope = "chat",
     )
 
+    /** 停止只发一次请求；流不会立刻关，服务端会让 run 自己发 end。 */
+    suspend fun stopChatSession(sessionId: String) {
+        client.post(
+            path = "api/v1/chat/sessions/$sessionId/stop",
+            body = null,
+            serializer = JsonObject.serializer(),
+            scope = "chat",
+        )
+    }
+
     /** 市场接口直接返回 registry 原始 JSON，筛选只能客户端自己做。 */
     suspend fun marketRaw(): JsonElement = client.get(
         path = "api/v1/plugins/market",

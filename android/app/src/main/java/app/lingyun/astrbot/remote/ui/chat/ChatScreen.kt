@@ -116,6 +116,15 @@ fun ChatScreen(
                                 lineHeight = 21.sp,
                                 color = colors.onBackground,
                             )
+                            if (state.streamingTools.isNotEmpty()) {
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    text = "工具 · ${state.streamingTools.joinToString(", ")}",
+                                    fontSize = 10.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    color = colors.onSurfaceVariant,
+                                )
+                            }
                         }
                     }
                 }
@@ -138,10 +147,10 @@ fun ChatScreen(
                     modifier = Modifier.weight(1f),
                 )
                 TextButton(
-                    onClick = { viewModel.send() },
-                    enabled = state.draft.isNotBlank() && !state.sending,
+                    onClick = { if (state.sending) viewModel.stop() else viewModel.send() },
+                    enabled = if (state.sending) true else state.draft.isNotBlank(),
                 ) {
-                    Text(if (state.sending) "生成中" else "发送", fontSize = 12.sp)
+                    Text(if (state.sending) "停止" else "发送", fontSize = 12.sp)
                 }
             }
         }

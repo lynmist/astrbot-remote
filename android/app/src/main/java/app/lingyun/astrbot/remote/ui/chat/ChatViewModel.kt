@@ -52,6 +52,7 @@ class ChatViewModel @Inject constructor(
         val sending: Boolean = false,
         val streaming: String = "",
         val streamingReasoning: String = "",
+        val streamingTools: List<String> = emptyList(),
     )
 
     private val _state = MutableStateFlow(UiState())
@@ -136,7 +137,14 @@ class ChatViewModel @Inject constructor(
         if (text.isEmpty() || current.sending) return
 
         _state.update {
-            it.copy(draft = "", sending = true, streaming = "", streamingReasoning = "", error = null)
+            it.copy(
+                draft = "",
+                sending = true,
+                streaming = "",
+                streamingReasoning = "",
+                streamingTools = emptyList(),
+                error = null,
+            )
         }
 
         viewModelScope.launch {
@@ -164,16 +172,29 @@ class ChatViewModel @Inject constructor(
                     when (type) {
                         "plain" -> {
                             val chunk = JsonTree.stringOf(data)
-                            if (chain == "reasoning") {
-                                _state.update { it.copy(streamingReasoning = it.streamingReasoning + chunk) }
-                            } else {
-                                _state.update { it.copy(streaming = it.streaming + chunk) }
+                            when (chain) {
+                                "reasoning" -> _state.update {
+                                    it.copy(streamingReasoning = it.streamingReasoning + chunk)
+                                }
+
+                                "tool_call" -> {
+                                    val name = runCatching {
+                                        val obj = AstrClient.json.parseToJsonElement(chunk).jsonObject
+                                        JsonTree.stringOf(obj["name"])
+                                    }.getOrNull()
+                                    if (!name.isNullOrBlank() && name !in _state.value.streamingTools) {
+                                        _state.update { it.copy(streamingTools = it.streamingTools + name) }
+                                    }
+                                }
+
+                                else -> _state.update { it.copy(streaming = it.streaming + chunk) }
                             }
                         }
 
                         "end" -> {
                             val reply = _state.value.streaming
                             val reasoning = _state.value.streamingReasoning.takeIf { it.isNotBlank() }
+                            val tools = _state.value.streamingTools
                             if (reply.isNotBlank()) {
                                 _state.update { state ->
                                     state.copy(
@@ -183,12 +204,19 @@ class ChatViewModel @Inject constructor(
                                             sender = "Bot",
                                             text = reply,
                                             reasoning = reasoning,
-                                            tools = emptyList(),
+                                            tools = tools,
                                         ),
                                     )
                                 }
                             }
-                            _state.update { it.copy(sending = false, streaming = "", streamingReasoning = "") }
+                            _state.update {
+                                it.copy(
+                                    sending = false,
+                                    streaming = "",
+                                    streamingReasoning = "",
+                                    streamingTools = emptyList(),
+                                )
+                            }
                         }
 
                         "error" -> {
@@ -202,6 +230,17 @@ class ChatViewModel @Inject constructor(
             } finally {
                 _state.update { it.copy(sending = false) }
             }
+        }
+    }
+
+    fun stop() {
+        val session = _state.value.activeSession ?: return
+        viewModelScope.launch {
+            val api = ActiveConnection.api(store, http) ?: return@launch
+            runCatching { api.stopChatSession(session.id) }
+                .onFailure { error ->
+                    _state.update { it.copy(error = error.message ?: "停止失败") }
+                }
         }
     }
 
