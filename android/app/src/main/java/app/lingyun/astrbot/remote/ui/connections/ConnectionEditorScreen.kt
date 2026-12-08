@@ -15,6 +15,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -23,6 +24,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -227,13 +229,33 @@ fun ConnectionEditorScreen(
             modifier = Modifier.fillMaxWidth(),
         )
 
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = "记住此设备",
+                fontSize = 12.sp,
+                color = colors.onBackground,
+                modifier = Modifier.weight(1f),
+            )
+            Switch(
+                checked = current.trustedDevice,
+                onCheckedChange = { draft = current.copy(trustedDevice = it) },
+            )
+        }
+        Text(
+            text = "登录时带 trust_device_flag，之后尽量免二次验证。",
+            fontSize = 10.sp,
+            lineHeight = 14.sp,
+            color = colors.onSurfaceVariant,
+        )
+
         TextButton(
             onClick = {
                 viewModel.login(
-                    current,
-                    current.adminUsername.orEmpty(),
-                    current.adminPassword.orEmpty(),
-                    totp,
+                    profile = current,
+                    username = current.adminUsername.orEmpty(),
+                    password = current.adminPassword.orEmpty(),
+                    code = totp,
+                    trustDevice = current.trustedDevice,
                 ) { updated -> draft = updated }
             },
             enabled = !state.busy && !current.adminUsername.isNullOrBlank() && !current.adminPassword.isNullOrBlank(),
@@ -250,6 +272,14 @@ fun ConnectionEditorScreen(
         }
 
         Spacer(Modifier.height(8.dp))
+
+        TextButton(
+            onClick = { viewModel.testDraft(current) },
+            enabled = !state.busy && current.baseUrl.isNotBlank(),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(text = if (state.busy) "测试中…" else "测试连接", fontSize = 12.sp)
+        }
 
         Button(
             onClick = {

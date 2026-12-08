@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.lingyun.astrbot.remote.core.conn.Capability
 import app.lingyun.astrbot.remote.core.conn.ProbeResult
 import kotlinx.coroutines.delay
 
@@ -153,8 +154,7 @@ fun ConnectionsScreen(
 }
 
 @Composable
-private fun StatCell(value: String, label: String, modifier: Modifier = Modifier) {
-    val colors = MaterialTheme.colorScheme
+private fun StatCell(value: String, label: String, modifier: Modifier = Modifier) {    val colors = MaterialTheme.colorScheme
     Column(modifier = modifier) {
         Text(
             text = value,
@@ -225,6 +225,16 @@ private fun ConnectionRow(
                     fontFamily = FontFamily.Monospace,
                     color = colors.onSurfaceVariant,
                 )
+                val granted = capabilityLabel(probe?.capability)
+                if (granted.isNotBlank()) {
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        text = granted,
+                        fontSize = 9.sp,
+                        fontFamily = FontFamily.Monospace,
+                        color = colors.onSurfaceVariant,
+                    )
+                }
             }
             Column(horizontalAlignment = Alignment.End) {
                 Text(
@@ -263,4 +273,18 @@ private fun credentialText(row: ConnectionsViewModel.Row): String {
         row.profile.hasApiKey -> "KEY ONLY"
         else -> "无凭据"
     }
+}
+
+/** 已探测到的 scope 列表；一个都没有就返回空串，不占一行。 */
+private fun capabilityLabel(capability: Capability?): String {
+    if (capability == null) return ""
+    return buildList {
+        if (capability.bots) add("BOT")
+        if (capability.plugins) add("PLUGIN")
+        if (capability.provider) add("PROVIDER")
+        if (capability.chat) add("CHAT")
+        if (capability.mcp) add("MCP")
+        if (capability.skill) add("SKILL")
+        if (capability.system) add("SYSTEM")
+    }.joinToString(" · ")
 }

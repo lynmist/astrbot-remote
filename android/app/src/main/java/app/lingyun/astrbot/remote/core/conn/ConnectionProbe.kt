@@ -8,6 +8,10 @@ data class Capability(
     val bots: Boolean = false,
     val plugins: Boolean = false,
     val system: Boolean = false,
+    val provider: Boolean = false,
+    val chat: Boolean = false,
+    val mcp: Boolean = false,
+    val skill: Boolean = false,
 )
 
 data class ProbeResult(
@@ -57,6 +61,17 @@ object ConnectionProbe {
             version = version,
         )
     }
+
+    /**
+     * 额外 scope 单独探一次。这几个接口比 `bots/stats` 重，
+     * 调用方要按 TTL 缓存，不能跟着 4 秒一轮的刷新反复打。
+     */
+    suspend fun scopes(api: AstrApi): Capability = Capability(
+        provider = access { api.providerSources() } == Access.GRANTED,
+        chat = access { api.chatConfigs() } == Access.GRANTED,
+        mcp = access { api.mcpServersRaw() } == Access.GRANTED,
+        skill = access { api.skillsRaw() } == Access.GRANTED,
+    )
 
     private suspend fun access(block: suspend () -> Unit): Access = try {
         block()

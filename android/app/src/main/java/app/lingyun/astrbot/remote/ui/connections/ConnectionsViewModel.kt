@@ -53,6 +53,9 @@ class ConnectionsViewModel @Inject constructor(
     private val refreshLock = Mutex()
     private val lastRenewalAttempt = mutableMapOf<String, Long>()
 
+    /** 额外 scope 的探测结果缓存：这几个接口重，5 分钟内不重复打。 */
+    private val capabilityCache = mutableMapOf<String, Pair<Long, app.lingyun.astrbot.remote.core.conn.Capability>>()
+
     val state: StateFlow<UiState> = combine(
         store.profiles(),
         store.activeId(),
@@ -101,6 +104,7 @@ class ConnectionsViewModel @Inject constructor(
             try {
                 store.delete(id)
                 probes.update { it - id }
+                capabilityCache.remove(id)
                 if (store.activeId().first() == id) {
                     val next = store.profiles().first().firstOrNull()
                     if (next != null) store.setActive(next.id) else store.clearActive()
@@ -116,6 +120,7 @@ class ConnectionsViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 store.upsert(profile)
+                capabilityCache.remove(profile.id)
                 if (store.activeId().first() == null) store.setActive(profile.id)
                 message.value = "已保存"
                 onSaved()
@@ -126,7 +131,43 @@ class ConnectionsViewModel @Inject constructor(
         }
     }
 
-    fun login(profile: Profile, username: String, password: String, code: String?, onSession: (Profile) -> Unit = {}) {
+    /** 保存前先试一次：地址通不通、凭据认不认。 */
+    fun testDraft(profile: Profile) {
+        viewModelScope.launch {
+            busy.value = true
+            message.value = null
+            try {
+                val base = AstrBaseUrl.parse(profile.baseUrl)
+                val credential = when {
+                    profile.hasAdmin -> AstrCredential.Session(profile.jwt!!)
+                    profile.hasApiKey -> AstrCredential.ApiKey(profile.apiKey!!)
+                    else -> AstrCredential.None
+                }
+                val api = AstrApi(
+                    AstrClient(base, credential, PinnedTls.client(http, profile.certFingerprint)),
+                )
+                val result = ConnectionProbe.run(api)
+                message.value = when {
+                    !result.reachable -> "地址不通"
+                    !result.authorized -> "能连上，但凭据被拒绝"
+                    else -> "通 · ${result.latencyMs ?: 0} ms · 凭据可用"
+                }
+            } catch (e: AstrException) {
+                message.value = e.message ?: "测试失败"
+            } finally {
+                busy.value = false
+            }
+        }
+    }
+
+    fun login(
+        profile: Profile,
+        username: String,
+        password: String,
+        code: String?,
+        trustDevice: Boolean = profile.trustedDevice,
+        onSession: (Profile) -> Unit = {},
+    ) {
         viewModelScope.launch {
             busy.value = true
             message.value = null
@@ -140,10 +181,12 @@ class ConnectionsViewModel @Inject constructor(
                     username = username.trim(),
                     password = password,
                     code = code?.trim()?.takeIf { it.isNotEmpty() },
+                    trustDevice = trustDevice,
                 )
                 val updated = profile.copy(
                     adminUsername = username.trim(),
                     adminPassword = password,
+                    trustedDevice = trustDevice,
                     jwt = session.token,
                     jwtExpiresAt = System.currentTimeMillis() + JWT_TTL_MS,
                 )
@@ -234,7 +277,27 @@ class ConnectionsViewModel @Inject constructor(
             credential = credential,
             http = PinnedTls.client(http, profile.certFingerprint),
         )
-        ConnectionProbe.run(AstrApi(client))
+        val api = AstrApi(client)
+        val base = ConnectionProbe.run(api)
+        if (!base.reachable) {
+            base
+        } else {
+            val now = System.currentTimeMillis()
+            val cached = capabilityCache[profile.id]
+                ?.takeIf { now - it.first < CAPABILITY_TTL_MS }
+                ?.second
+            val extra = cached ?: ConnectionProbe.scopes(api).also {
+                capabilityCache[profile.id] = now to it
+            }
+            base.copy(
+                capability = base.capability.copy(
+                    provider = extra.provider,
+                    chat = extra.chat,
+                    mcp = extra.mcp,
+                    skill = extra.skill,
+                ),
+            )
+        }
     } catch (e: AstrException) {
         ProbeResult()
     }
@@ -242,5 +305,6 @@ class ConnectionsViewModel @Inject constructor(
     private companion object {
         const val JWT_TTL_MS = 7L * 24 * 60 * 60 * 1000
         const val RENEW_INTERVAL_MS = 60_000L
+        const val CAPABILITY_TTL_MS = 5 * 60 * 1000L
     }
 }
