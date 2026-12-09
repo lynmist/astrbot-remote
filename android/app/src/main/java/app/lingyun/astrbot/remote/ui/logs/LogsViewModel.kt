@@ -40,8 +40,13 @@ class LogsViewModel @Inject constructor(
 
     private var liveJob: Job? = null
 
+    /** 实时日志可能一秒几十行；先攒着，最多每 250ms 合并进一次 state。 */
+    private val pending = mutableListOf<LogEntry>()
+    private var lastFlush = 0L
+
     fun refresh() {
         viewModelScope.launch {
+            pending.clear()
             _state.update { it.copy(loading = true, error = null) }
             val api = ActiveConnection.api(store, http)
             if (api == null) {
@@ -69,7 +74,15 @@ class LogsViewModel @Inject constructor(
     fun stopLive() {
         liveJob?.cancel()
         liveJob = null
+        flushPending()
         _state.update { it.copy(live = false) }
+    }
+
+    private fun flushPending() {
+        if (pending.isEmpty()) return
+        val batch = pending.toList()
+        pending.clear()
+        _state.update { it.copy(entries = (it.entries + batch).takeLast(MAX_LINES)) }
     }
 
     private fun startLive() {
@@ -88,13 +101,20 @@ class LogsViewModel @Inject constructor(
             }
             val sse = SseClient(PinnedTls.client(http, profile.certFingerprint))
             runCatching {
-                sse.get(url, ActiveConnection.authHeaders(profile)).collect { payload ->
-                    val entry = runCatching {
-                        AstrClient.json.decodeFromString(LogEntry.serializer(), payload)
-                    }.getOrNull() ?: return@collect
-                    _state.update {
-                        it.copy(entries = (it.entries + entry).takeLast(MAX_LINES))
+                try {
+                    sse.get(url, ActiveConnection.authHeaders(profile)).collect { payload ->
+                        val entry = runCatching {
+                            AstrClient.json.decodeFromString(LogEntry.serializer(), payload)
+                        }.getOrNull() ?: return@collect
+                        pending += entry
+                        val now = System.currentTimeMillis()
+                        if (now - lastFlush >= FLUSH_MS) {
+                            lastFlush = now
+                            flushPending()
+                        }
                     }
+                } finally {
+                    flushPending()
                 }
             }.onFailure { error ->
                 _state.update { it.copy(live = false, error = error.message ?: "实时日志断开") }
@@ -108,5 +128,6 @@ class LogsViewModel @Inject constructor(
 
     private companion object {
         const val MAX_LINES = 400
+        const val FLUSH_MS = 250L
     }
 }

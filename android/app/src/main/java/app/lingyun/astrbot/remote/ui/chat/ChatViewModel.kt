@@ -1,5 +1,6 @@
 package app.lingyun.astrbot.remote.ui.chat
 
+import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -40,11 +41,15 @@ class ChatViewModel @Inject constructor(
     private val http: OkHttpClient,
 ) : ViewModel() {
 
+    /** Compose 需要它稳定，流式刷新时才不会把已有消息整列重绘。 */
+    @Immutable
     data class Attachment(val id: String, val name: String, val image: Boolean)
 
     /** 历史消息里的附件；图片走 `id` 拉字节，其它只显示文件名。 */
+    @Immutable
     data class UiAttachment(val id: String, val name: String, val image: Boolean)
 
+    @Immutable
     data class UiMessage(
         val id: Long,
         val mine: Boolean,
@@ -304,6 +309,26 @@ class ChatViewModel @Inject constructor(
             val sse = SseClient(PinnedTls.client(http, profile.certFingerprint))
             val headers = ActiveConnection.authHeaders(profile)
 
+            // 流式 token 一秒可能来几十帧，逐帧更新会让整页重组到卡顿；
+            // 先攒在 StringBuilder 里，最多每 80ms 刷一次 UI，end 时强制刷。
+            val streamText = StringBuilder()
+            val streamReasoning = StringBuilder()
+            val streamTools = mutableListOf<String>()
+            var lastFlush = 0L
+
+            fun flush(force: Boolean) {
+                val now = System.currentTimeMillis()
+                if (!force && now - lastFlush < STREAM_FLUSH_MS) return
+                lastFlush = now
+                _state.update {
+                    it.copy(
+                        streaming = streamText.toString(),
+                        streamingReasoning = streamReasoning.toString(),
+                        streamingTools = streamTools.toList(),
+                    )
+                }
+            }
+
             try {
                 sse.post(url, body, headers).collect { payload ->
                     val frame = runCatching {
@@ -321,8 +346,9 @@ class ChatViewModel @Inject constructor(
                         "plain" -> {
                             val chunk = JsonTree.stringOf(data)
                             when (chain) {
-                                "reasoning" -> _state.update {
-                                    it.copy(streamingReasoning = it.streamingReasoning + chunk)
+                                "reasoning" -> {
+                                    streamReasoning.append(chunk)
+                                    flush(force = false)
                                 }
 
                                 "tool_call" -> {
@@ -330,19 +356,24 @@ class ChatViewModel @Inject constructor(
                                         val obj = AstrClient.json.parseToJsonElement(chunk).jsonObject
                                         JsonTree.stringOf(obj["name"])
                                     }.getOrNull()
-                                    if (!name.isNullOrBlank() && name !in _state.value.streamingTools) {
-                                        _state.update { it.copy(streamingTools = it.streamingTools + name) }
+                                    if (!name.isNullOrBlank() && name !in streamTools) {
+                                        streamTools += name
+                                        flush(force = false)
                                     }
                                 }
 
-                                else -> _state.update { it.copy(streaming = it.streaming + chunk) }
+                                else -> {
+                                    streamText.append(chunk)
+                                    flush(force = false)
+                                }
                             }
                         }
 
                         "end" -> {
-                            val reply = _state.value.streaming
-                            val reasoning = _state.value.streamingReasoning.takeIf { it.isNotBlank() }
-                            val tools = _state.value.streamingTools
+                            flush(force = true)
+                            val reply = streamText.toString()
+                            val reasoning = streamReasoning.toString().takeIf { it.isNotBlank() }
+                            val tools = streamTools.toList()
                             if (reply.isNotBlank()) {
                                 _state.update { state ->
                                     state.copy(
@@ -513,5 +544,6 @@ class ChatViewModel @Inject constructor(
 
     private companion object {
         val MEDIA_PARTS = setOf("image", "file", "record", "video")
+        const val STREAM_FLUSH_MS = 80L
     }
 }

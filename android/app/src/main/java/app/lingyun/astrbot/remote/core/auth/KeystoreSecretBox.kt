@@ -17,6 +17,10 @@ class KeystoreSecretBox(
     private val alias: String = DEFAULT_ALIAS,
 ) : SecretBox {
 
+    /** KeyStore 的 load + getEntry 有 binder 开销，缓存密钥，别每次加密都重新进 KeyStore。 */
+    @Volatile
+    private var cachedKey: SecretKey? = null
+
     override fun encrypt(plain: String): String {
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.ENCRYPT_MODE, key())
@@ -36,9 +40,18 @@ class KeystoreSecretBox(
     }
 
     private fun key(): SecretKey {
-        val keyStore = KeyStore.getInstance(KEYSTORE).apply { load(null) }
-        (keyStore.getEntry(alias, null) as? KeyStore.SecretKeyEntry)?.let { return it.secretKey }
+        cachedKey?.let { return it }
+        synchronized(this) {
+            cachedKey?.let { return it }
+            val keyStore = KeyStore.getInstance(KEYSTORE).apply { load(null) }
+            val existing = (keyStore.getEntry(alias, null) as? KeyStore.SecretKeyEntry)?.secretKey
+            val key = existing ?: generateKey()
+            cachedKey = key
+            return key
+        }
+    }
 
+    private fun generateKey(): SecretKey {
         val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KEYSTORE)
         generator.init(
             KeyGenParameterSpec.Builder(

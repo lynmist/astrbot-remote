@@ -18,8 +18,16 @@ import javax.net.ssl.X509TrustManager
  */
 object PinnedTls {
 
+    /** 固定证书的 client 要复用：每次 newBuilder 都会新建连接池，探测一轮就多一次 TLS 握手。 */
+    private val pinnedClients = java.util.concurrent.ConcurrentHashMap<String, OkHttpClient>()
+
     fun client(base: OkHttpClient, fingerprint: String?): OkHttpClient {
         if (fingerprint.isNullOrBlank()) return base
+        val key = System.identityHashCode(base).toString() + ":" + normalize(fingerprint)
+        return pinnedClients.getOrPut(key) { build(base, fingerprint) }
+    }
+
+    private fun build(base: OkHttpClient, fingerprint: String): OkHttpClient {
         val trustManager = PinnedTrustManager(normalize(fingerprint))
         val context = SSLContext.getInstance("TLS").apply {
             init(null, arrayOf<TrustManager>(trustManager), null)

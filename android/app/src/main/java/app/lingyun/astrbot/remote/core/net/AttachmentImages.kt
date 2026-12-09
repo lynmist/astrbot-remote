@@ -70,7 +70,8 @@ class AttachmentImages {
     }
 
     private companion object {
-        const val MAX_EDGE = 1440
-        const val CACHE_BYTES = 32 * 1024 * 1024
+        /** 1080 长边足够看清聊天图，再大只会让滚动掉帧。 */
+        const val MAX_EDGE = 1080
+        const val CACHE_BYTES = 16 * 1024 * 1024
     }
 }

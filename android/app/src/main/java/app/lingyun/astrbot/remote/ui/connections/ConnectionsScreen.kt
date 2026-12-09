@@ -32,7 +32,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import app.lingyun.astrbot.remote.core.conn.Capability
 import app.lingyun.astrbot.remote.core.conn.ProbeResult
 import kotlinx.coroutines.delay
@@ -44,12 +47,15 @@ fun ConnectionsScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val colors = MaterialTheme.colorScheme
+    val lifecycleOwner = LocalLifecycleOwner.current
 
-    // 页面在栈上时每 4s 探一次；离开就自动取消。
-    LaunchedEffect(Unit) {
-        while (true) {
-            viewModel.refresh()
-            delay(4_000)
+    // 只在页面可见（RESUMED）时探测，退到后台立刻停：否则会一直发请求、一直重组。
+    LaunchedEffect(lifecycleOwner) {
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                viewModel.refresh()
+                delay(8_000)
+            }
         }
     }
 

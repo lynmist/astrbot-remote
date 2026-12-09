@@ -1,14 +1,17 @@
 package app.lingyun.astrbot.remote.core.profile
 
 import app.lingyun.astrbot.remote.core.auth.SecretBox
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * 一个连接。凭据只存在内存和 Keystore 密文里，`ProfileStore` 落盘前会把整份 JSON 加密。
@@ -56,10 +59,18 @@ class ProfileStore(
 
     private val mutex = Mutex()
 
-    fun profiles(): Flow<List<Profile>> = store.observe(KEY_PROFILES).map(::decodeOrEmpty)
+    /** 同一份密文的解析结果；DataStore 只在写入时发新值，按密文命中即可。 */
+    private val cache = AtomicReference<Pair<String, List<Profile>>?>(null)
+
+    // 解密要进 AndroidKeyStore，属于「绝不能跑在主线程」的工作；
+    // 交给 IO，Compose 侧 collect 到的就是已经解好的列表。
+    fun profiles(): Flow<List<Profile>> = store.observe(KEY_PROFILES)
+        .map(::decodeOrEmpty)
+        .flowOn(Dispatchers.IO)
 
     fun activeId(): Flow<String?> = store.observe(KEY_ACTIVE)
         .map { value -> value?.takeIf { it.isNotBlank() } }
+        .flowOn(Dispatchers.IO)
 
     suspend fun upsert(profile: Profile) = mutex.withLock {
         val current = readStrict()
@@ -82,18 +93,26 @@ class ProfileStore(
     private suspend fun readStrict(): List<Profile> {
         val raw = store.observe(KEY_PROFILES).first()
         if (raw.isNullOrBlank()) return emptyList()
+        val cached = cache.get()
+        if (cached != null && cached.first == raw) return cached.second
         return runCatching { json.decodeFromString(SERIALIZER, box.decrypt(raw)) }
             .getOrElse { throw ProfileCorruptedException() }
     }
 
     private suspend fun write(list: List<Profile>) {
-        store.put(KEY_PROFILES, box.encrypt(json.encodeToString(SERIALIZER, list)))
+        val blob = box.encrypt(json.encodeToString(SERIALIZER, list))
+        cache.set(blob to list)
+        store.put(KEY_PROFILES, blob)
     }
 
     private fun decodeOrEmpty(raw: String?): List<Profile> {
         if (raw.isNullOrBlank()) return emptyList()
-        return runCatching { json.decodeFromString(SERIALIZER, box.decrypt(raw)) }
+        val cached = cache.get()
+        if (cached != null && cached.first == raw) return cached.second
+        val list = runCatching { json.decodeFromString(SERIALIZER, box.decrypt(raw)) }
             .getOrElse { emptyList() }
+        cache.set(raw to list)
+        return list
     }
 
     companion object {
