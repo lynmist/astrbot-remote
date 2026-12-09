@@ -55,6 +55,8 @@ import app.lingyun.astrbot.remote.ui.backups.BackupsScreen
 import app.lingyun.astrbot.remote.ui.chat.ChatScreen
 import app.lingyun.astrbot.remote.ui.connections.ConnectionEditorScreen
 import app.lingyun.astrbot.remote.ui.connections.ConnectionsScreen
+import app.lingyun.astrbot.remote.ui.conversations.ConversationDetailScreen
+import app.lingyun.astrbot.remote.ui.conversations.ConversationsScreen
 import app.lingyun.astrbot.remote.ui.cron.CronScreen
 import app.lingyun.astrbot.remote.ui.deck.DeckScreen
 import app.lingyun.astrbot.remote.ui.im.ImScreen
@@ -94,6 +96,7 @@ fun AstrBotApp(
         current == "cron" ||
         current == "apikeys" ||
         current == "backups" ||
+        current?.startsWith("conversation") == true ||
         current?.startsWith("connection") == true
 
     Scaffold(
@@ -152,6 +155,7 @@ fun AstrBotApp(
                     onOpenCron = { nav.navigate("cron") },
                     onOpenApiKeys = { nav.navigate("apikeys") },
                     onOpenBackups = { nav.navigate("backups") },
+                    onOpenConversations = { nav.navigate("conversations") },
                 )
             }
             composable("plugin-sources") { PluginSourcesScreen() }
@@ -164,6 +168,32 @@ fun AstrBotApp(
             composable("cron") { CronScreen() }
             composable("apikeys") { ApiKeysScreen() }
             composable("backups") { BackupsScreen() }
+            composable("conversations") {
+                ConversationsScreen(
+                    onOpen = { cid, uid -> nav.navigate("conversation?cid=$cid&uid=$uid") },
+                )
+            }
+            composable(
+                route = "conversation?cid={cid}&uid={uid}",
+                arguments = listOf(
+                    navArgument("cid") {
+                        type = NavType.StringType
+                        nullable = true
+                        defaultValue = ""
+                    },
+                    navArgument("uid") {
+                        type = NavType.StringType
+                        nullable = true
+                        defaultValue = ""
+                    },
+                ),
+            ) { entry ->
+                ConversationDetailScreen(
+                    cid = entry.arguments?.getString("cid").orEmpty(),
+                    userId = entry.arguments?.getString("uid").orEmpty(),
+                    onDeleted = { nav.popBackStack() },
+                )
+            }
             composable("plugins") {
                 PluginsScreen(onOpenPlugin = { id -> nav.navigate("plugin?pluginId=$id") })
             }

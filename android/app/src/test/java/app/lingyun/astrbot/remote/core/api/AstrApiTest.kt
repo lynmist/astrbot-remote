@@ -503,6 +503,40 @@ class AstrApiTest {
     }
 
     @Test
+    fun `conversations list sends paging and filters without history`() {
+        server.enqueue(
+            json(
+                """
+                {"status":"ok","message":null,"data":{
+                  "conversations":[
+                    {"platform_id":"aiocqhttp","user_id":"aiocqhttp:GroupMessage:123",
+                     "cid":"c1","title":"群聊","token_usage":12,
+                     "created_at":1765000000,"updated_at":1765000100,
+                     "umo_info":{"umo":"aiocqhttp:GroupMessage:123","display_name":"测试群"}}
+                  ],
+                  "pagination":{"page":1,"page_size":20,"total":1,"total_pages":1}
+                }}
+                """.trimIndent(),
+            ),
+        )
+
+        val page = runBlocking {
+            api().conversations(page = 1, platform = "aiocqhttp", keyword = "你好")
+        }
+
+        assertEquals(1, page.conversations.size)
+        assertEquals("群聊", page.conversations[0].label)
+        assertEquals("测试群", page.conversations[0].source)
+        assertEquals(1, page.pagination.totalPages)
+
+        val path = server.takeRequest().path.orEmpty()
+        assertTrue(path.startsWith("/api/v1/conversations?"))
+        assertTrue(path.contains("include_history=false"))
+        assertTrue(path.contains("platforms=aiocqhttp"))
+        assertTrue(path.contains("keyword="))
+    }
+
+    @Test
     fun `plugin scope rejection keeps the scope for the locked screen`() {
         server.enqueue(json("""{"status":"error","message":"Insufficient API key scope"}""", code = 403))
 

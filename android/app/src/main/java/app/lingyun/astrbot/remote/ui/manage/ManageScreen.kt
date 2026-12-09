@@ -35,6 +35,7 @@ fun ManageScreen(
     onOpenCron: () -> Unit,
     onOpenApiKeys: () -> Unit,
     onOpenBackups: () -> Unit,
+    onOpenConversations: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
 
@@ -90,6 +91,8 @@ fun ManageScreen(
         ManageRow(index = "12", title = "API Key", subtitle = "新建、吊销与删除", onClick = onOpenApiKeys)
         HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.45f))
         ManageRow(index = "13", title = "备份", subtitle = "导出、下载、检查与导入", onClick = onOpenBackups)
+        HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.45f))
+        ManageRow(index = "14", title = "对话记录", subtitle = "平台历史库，按平台筛选与删除", onClick = onOpenConversations)
         HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.45f))
 
         Spacer(Modifier.height(20.dp))

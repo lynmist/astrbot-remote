@@ -704,8 +704,66 @@ class AstrApi(private val client: AstrClient) {
             scope = "system",
         )
     }
+
+    // ---- M5：对话记录（data scope，列表默认不带 history） ----
+
+    suspend fun conversations(
+        page: Int = 1,
+        pageSize: Int = 20,
+        platform: String? = null,
+        keyword: String? = null,
+    ): ConversationsPage {
+        val query = buildString {
+            append("page=").append(page)
+            append("&page_size=").append(pageSize)
+            append("&include_history=false")
+            platform?.takeIf { it.isNotBlank() }?.let { append("&platforms=").append(queryParam(it)) }
+            keyword?.takeIf { it.isNotBlank() }?.let { append("&keyword=").append(queryParam(it)) }
+        }
+        return client.get(
+            path = "api/v1/conversations?$query",
+            serializer = ConversationsPage.serializer(),
+            scope = "data",
+        )
+    }
+
+    suspend fun conversationFilterOptions(): List<ConversationBot> = client.get(
+        path = "api/v1/conversations/filter-options",
+        serializer = ConversationFilterOptions.serializer(),
+        scope = "data",
+    ).bots
+
+    suspend fun conversationDetail(cid: String, userId: String): ConversationDetail = client.get(
+        path = "api/v1/conversations/${pathSegment(cid)}?user_id=${queryParam(userId)}",
+        serializer = ConversationDetail.serializer(),
+        scope = "data",
+    )
+
+    suspend fun renameConversation(cid: String, userId: String, title: String) {
+        client.patch(
+            path = "api/v1/conversations/${pathSegment(cid)}?user_id=${queryParam(userId)}",
+            body = AstrClient.json.encodeToString(
+                JsonObject.serializer(),
+                buildJsonObject { put("title", JsonPrimitive(title)) },
+            ),
+            serializer = JsonObject.serializer(),
+            scope = "data",
+        )
+    }
+
+    suspend fun deleteConversation(cid: String, userId: String) {
+        client.delete(
+            path = "api/v1/conversations/${pathSegment(cid)}?user_id=${queryParam(userId)}",
+            serializer = JsonObject.serializer(),
+            scope = "data",
+        )
+    }
 }
 
 /** 备份文件名进 URL path，空格和中文都要编码。 */
 internal fun pathSegment(value: String): String =
+    java.net.URLEncoder.encode(value, "UTF-8").replace("+", "%20")
+
+/** query 参数里的 umo 带 `!` 和 `:`，统一按 UTF-8 编码。 */
+internal fun queryParam(value: String): String =
     java.net.URLEncoder.encode(value, "UTF-8").replace("+", "%20")
