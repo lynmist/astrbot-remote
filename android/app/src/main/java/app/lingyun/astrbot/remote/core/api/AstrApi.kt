@@ -584,6 +584,51 @@ class AstrApi(private val client: AstrClient) {
         )
     }
 
+    suspend fun traces(query: String = "", errors: Boolean = false): TraceListPayload {
+        val params = buildString {
+            append("limit=50&page=1")
+            if (errors) append("&errors=true")
+            query.trim().takeIf { it.isNotEmpty() }?.let { append("&query=").append(queryParam(it)) }
+        }
+        return client.get(
+            path = "api/v1/trace/history?$params",
+            serializer = TraceListPayload.serializer(),
+            scope = "system",
+        )
+    }
+
+    suspend fun traceDetail(traceId: String): JsonObject = client.get(
+        path = "api/v1/trace/${pathSegment(traceId)}",
+        serializer = JsonObject.serializer(),
+        scope = "system",
+    )
+
+    suspend fun configRoutes(): Map<String, String> = client.get(
+        path = "api/v1/config-routes",
+        serializer = ConfigRoutesPayload.serializer(),
+        scope = "config",
+    ).routing
+
+    suspend fun setConfigRoute(umo: String, configId: String) {
+        client.put(
+            path = "api/v1/config-routes/${pathSegment(umo)}",
+            body = AstrClient.json.encodeToString(
+                JsonObject.serializer(),
+                buildJsonObject { put("config_id", JsonPrimitive(configId)) },
+            ),
+            serializer = JsonObject.serializer(),
+            scope = "config",
+        )
+    }
+
+    suspend fun deleteConfigRoute(umo: String) {
+        client.delete(
+            path = "api/v1/config-routes/${pathSegment(umo)}",
+            serializer = JsonObject.serializer(),
+            scope = "config",
+        )
+    }
+
     suspend fun cronJobs(): List<CronJob> = client.get(
         path = "api/v1/cron/jobs",
         serializer = ListSerializer(CronJob.serializer()),

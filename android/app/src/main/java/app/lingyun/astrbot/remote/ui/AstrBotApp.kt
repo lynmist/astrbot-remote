@@ -56,6 +56,7 @@ import app.lingyun.astrbot.remote.ui.chat.ChatScreen
 import app.lingyun.astrbot.remote.ui.commands.CommandsScreen
 import app.lingyun.astrbot.remote.ui.connections.ConnectionEditorScreen
 import app.lingyun.astrbot.remote.ui.connections.ConnectionsScreen
+import app.lingyun.astrbot.remote.ui.config.ConfigProfileDetailScreen
 import app.lingyun.astrbot.remote.ui.config.ConfigProfilesScreen
 import app.lingyun.astrbot.remote.ui.config.SystemConfigScreen
 import app.lingyun.astrbot.remote.ui.conversations.ConversationDetailScreen
@@ -77,6 +78,8 @@ import app.lingyun.astrbot.remote.ui.providers.ProviderDetailScreen
 import app.lingyun.astrbot.remote.ui.providers.ProviderSourceNewScreen
 import app.lingyun.astrbot.remote.ui.providers.ProvidersScreen
 import app.lingyun.astrbot.remote.ui.skills.SkillsScreen
+import app.lingyun.astrbot.remote.ui.traces.TraceDetailScreen
+import app.lingyun.astrbot.remote.ui.traces.TracesScreen
 
 @Composable
 fun AstrBotApp(
@@ -102,6 +105,9 @@ fun AstrBotApp(
         current == "system-config" ||
         current == "config-profiles" ||
         current == "commands" ||
+        current == "traces" ||
+        current?.startsWith("trace") == true ||
+        current?.startsWith("config-profile") == true ||
         current?.startsWith("conversation") == true ||
         current?.startsWith("connection") == true
 
@@ -165,6 +171,7 @@ fun AstrBotApp(
                     onOpenSystemConfig = { nav.navigate("system-config") },
                     onOpenConfigProfiles = { nav.navigate("config-profiles") },
                     onOpenCommands = { nav.navigate("commands") },
+                    onOpenTraces = { nav.navigate("traces") },
                 )
             }
             composable("plugin-sources") { PluginSourcesScreen() }
@@ -178,8 +185,41 @@ fun AstrBotApp(
             composable("apikeys") { ApiKeysScreen() }
             composable("backups") { BackupsScreen() }
             composable("system-config") { SystemConfigScreen() }
-            composable("config-profiles") { ConfigProfilesScreen() }
+            composable("config-profiles") {
+                ConfigProfilesScreen(
+                    onOpen = { id -> nav.navigate("config-profile?id=$id") },
+                )
+            }
+            composable(
+                route = "config-profile?id={id}",
+                arguments = listOf(
+                    navArgument("id") {
+                        type = NavType.StringType
+                        nullable = true
+                        defaultValue = ""
+                    },
+                ),
+            ) { entry ->
+                ConfigProfileDetailScreen(
+                    configId = entry.arguments?.getString("id").orEmpty(),
+                )
+            }
             composable("commands") { CommandsScreen() }
+            composable("traces") {
+                TracesScreen(onOpen = { id -> nav.navigate("trace?id=$id") })
+            }
+            composable(
+                route = "trace?id={id}",
+                arguments = listOf(
+                    navArgument("id") {
+                        type = NavType.StringType
+                        nullable = true
+                        defaultValue = ""
+                    },
+                ),
+            ) { entry ->
+                TraceDetailScreen(traceId = entry.arguments?.getString("id").orEmpty())
+            }
             composable("conversations") {
                 ConversationsScreen(
                     onOpen = { cid, uid -> nav.navigate("conversation?cid=$cid&uid=$uid") },

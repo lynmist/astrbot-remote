@@ -137,7 +137,7 @@ data class BackupProgress(
     val message: String = "",
 )
 
-/** `POST /backups/{filename}/check` 的预检查结果。 */
+/** `GET /backups/{filename}/check` 的预检查结果。 */
 @Serializable
 data class BackupPrecheck(
     val valid: Boolean = false,
@@ -150,4 +150,13 @@ data class BackupPrecheck(
     val warnings: List<String> = emptyList(),
     val error: String = "",
     @SerialName("backup_summary") val summary: JsonObject? = null,
+)
+
+/** `GET /trace/history`：摘要字段由 trace 写入方决定，这里保留原始 JSON 按需取。 */
+@Serializable
+data class TraceListPayload(
+    val traces: List<JsonObject> = emptyList(),
+    val total: Int = 0,
+    val page: Int = 1,
+    val cursor: String? = null,
 )

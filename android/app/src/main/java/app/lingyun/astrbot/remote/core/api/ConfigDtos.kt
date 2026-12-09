@@ -28,3 +28,9 @@ data class ConfigProfilePayload(
 data class ConfigProfileCreated(
     @SerialName("conf_id") val configId: String = "",
 )
+
+/** `GET /config-routes` → `{routing: {umo: conf_id}}`。 */
+@Serializable
+data class ConfigRoutesPayload(
+    val routing: Map<String, String> = emptyMap(),
+)

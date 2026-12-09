@@ -39,6 +39,7 @@ fun ManageScreen(
     onOpenSystemConfig: () -> Unit,
     onOpenConfigProfiles: () -> Unit,
     onOpenCommands: () -> Unit,
+    onOpenTraces: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
 
@@ -102,6 +103,8 @@ fun ManageScreen(
         ManageRow(index = "16", title = "配置档", subtitle = "新建、改名与删除", onClick = onOpenConfigProfiles)
         HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.45f))
         ManageRow(index = "17", title = "命令", subtitle = "启停、别名与权限组", onClick = onOpenCommands)
+        HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.45f))
+        ManageRow(index = "18", title = "调用链", subtitle = "TRACE 采集的请求记录", onClick = onOpenTraces)
         HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.45f))
 
         Spacer(Modifier.height(20.dp))

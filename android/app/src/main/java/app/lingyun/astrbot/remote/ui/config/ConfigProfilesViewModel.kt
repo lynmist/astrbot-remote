@@ -25,10 +25,12 @@ class ConfigProfilesViewModel @Inject constructor(
 
     data class UiState(
         val rows: List<ChatConfig> = emptyList(),
+        val routes: Map<String, String> = emptyMap(),
         val loading: Boolean = true,
         val error: String? = null,
         val message: String? = null,
         val busyId: String? = null,
+        val routeBusy: String? = null,
         val creating: Boolean = false,
         val newName: String = "",
         val createBusy: Boolean = false,
@@ -52,7 +54,8 @@ class ConfigProfilesViewModel @Inject constructor(
                 }
                 return@launch
             }
-            _state.update { it.copy(rows = rows, loading = false, error = null) }
+            val routes = runCatching { api.configRoutes() }.getOrDefault(emptyMap())
+            _state.update { it.copy(rows = rows, routes = routes, loading = false, error = null) }
         }
     }
 
@@ -135,6 +138,53 @@ class ConfigProfilesViewModel @Inject constructor(
                 }
             } catch (e: Exception) {
                 _state.update { it.copy(busyId = null, error = e.message ?: "删除失败") }
+            }
+        }
+    }
+
+    /** 路由表是 umo → 配置档；`default` 在服务端等价于删除该 umo 的路由。 */
+    fun setRoute(umo: String, configId: String) {
+        val value = umo.trim()
+        if (value.isBlank()) {
+            _state.update { it.copy(error = "UMO 不能为空") }
+            return
+        }
+        _state.update { it.copy(routeBusy = value, error = null) }
+        viewModelScope.launch {
+            val api = ActiveConnection.api(store, http)
+            if (api == null) {
+                _state.update { it.copy(routeBusy = null, error = "还没有可用的连接") }
+                return@launch
+            }
+            try {
+                api.setConfigRoute(value, configId)
+                _state.update { it.copy(routeBusy = null, message = "已路由 $value → $configId") }
+                refresh()
+            } catch (e: Exception) {
+                _state.update { it.copy(routeBusy = null, error = e.message ?: "设置路由失败") }
+            }
+        }
+    }
+
+    fun deleteRoute(umo: String) {
+        _state.update { it.copy(routeBusy = umo, error = null) }
+        viewModelScope.launch {
+            val api = ActiveConnection.api(store, http)
+            if (api == null) {
+                _state.update { it.copy(routeBusy = null, error = "还没有可用的连接") }
+                return@launch
+            }
+            try {
+                api.deleteConfigRoute(umo)
+                _state.update {
+                    it.copy(
+                        routeBusy = null,
+                        message = "已删除路由 $umo",
+                        routes = it.routes - umo,
+                    )
+                }
+            } catch (e: Exception) {
+                _state.update { it.copy(routeBusy = null, error = e.message ?: "删除路由失败") }
             }
         }
     }
