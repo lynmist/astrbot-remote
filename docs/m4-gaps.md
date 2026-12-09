@@ -10,7 +10,7 @@
 |---|---|---|
 | M4 聊天 | 可用但有深度缺口 | 会话/历史/发送/流式/停止/续传/附件/引用/配置/图片都通了；编辑、重新生成、线程、项目未接 |
 | M4.5 消息推送 | 可用 | 管理页 09，`/im/bots` + `/im/messages` |
-| M5 系统页 | 进行中 | 已接：日志、定时任务、API Key 管理（`e9fc223`）、备份（`6b5e703`）、对话记录（`fa12225`）；**更新按用户要求暂不做**；知识库、系统配置、命令、会话管理未接 |
+| M5 系统页 | 进行中 | 已接：日志、定时任务、API Key 管理（`e9fc223`）、备份（`6b5e703`）、对话记录（`fa12225`）、系统配置与配置档（`5c6d4ea`）；**更新按用户要求暂不做**；知识库、命令、会话管理未接 |
 | M6 WebView / 通知 | 未开始 | 插件页面、交互卡片、通知 |
 | 发布 | 未开始 | 只有 debug APK，不能覆盖升级 |
 
@@ -51,6 +51,8 @@
 - **API Key**（管理页 12）：列表、新建（可选 scope 与有效天数）、吊销、删除；新建后弹窗显示一次明文并允许长按复制。
 - **备份**（管理页 13）：列表、导出（后台任务轮询）、预检查、覆盖导入（二次确认）、重命名、删除；下载走 `?token=<jwt>`，保存到 cache 后经 FileProvider 交给系统分享面板。上传备份（分片 5 个端点）未接。
 - **对话记录**（管理页 14）：`GET /conversations` 列表（固定 `include_history=false`，分页 + 平台过滤 + 关键词）、详情 `GET /conversations/{cid}?user_id=`（history 是 JSON 字符串，客户端解析 role/content）、重命名、删除。导出 JSONL（`POST /conversations/export`）未接。
+- **系统配置**（管理页 15）：`GET /system-config` 只读预览整份 JSON，「编辑」后用 `PUT /system-config` 整份回写（body 就是 config 对象本身，不是 `{config:…}`）；提示 platform/provider/provider_sources 会被服务端固定为默认档，TOTP 改动可能需要验证码。
+- **配置档**（管理页 16）：`GET/POST/PATCH/DELETE /config-profiles`，列表、新建（以默认档为模板）、改名、删除；`default` 禁止删除。单个配置档的内容编辑（`GET/PUT /config-profiles/{id}`）未接；`/config-routes` 路由管理也未接。
 
 未做（按用户要求跳过「更新」）：
 
@@ -60,7 +62,7 @@
 | 备份上传 / 分片 | `POST /backups/upload`、`/backups/upload/{init,chunk,complete,abort,status}` | system + JWT | 手机端上传 ZIP 的场景少，先不做 |
 | 日志导出 / trace | `GET /logs/export`、`GET/PUT /trace/settings`、`GET /trace/history`、`/trace/{id}` | system + JWT | 导出是 ZIP（`FileResponse`），要走裸字节下载 |
 | 知识库 | `/knowledge-bases` CRUD、`/{id}/documents`（上传/导入/URL 导入/删除）、`/{id}/chunks`、`/{id}/retrieve`、`/tasks/{id}` | kb + JWT | API Key 没有 kb scope，必须管理员；文档处理是异步任务 |
-| 系统配置 | `GET /system-config`、`/schema`、`/runtime`、`/config-profiles` CRUD、`/config-routes` CRUD | config | 动态表单，结构比插件配置更大；`config-routes` 是 umo → 配置档 |
+| 配置档内容 / 路由 | `GET/PUT /config-profiles/{id}`、`GET/PUT/DELETE /config-routes*`、`GET /system-config/runtime` | config | 目前只做了配置档的增删改名；按档改内容、umo→配置档路由、runtime 字段都还没接 |
 | 命令 | `GET /commands`、`/commands/conflicts`、`PATCH /commands/{command_id}` | tool | command_id 含路径，注意编码；改的是启用/别名/权限 |
 | 会话管理 | `GET /sessions/active-umos`、`/senders`、`/rules`、`/overrides`、`GET/POST /session-groups` | data | 规则与分组都是服务端结构，别在客户端造 schema |
 | 对话记录导出 | `POST /conversations/export`（JSONL 流） | data | 需要先按 `conversations:[{user_id,cid}]` 选中，再把流存盘并分享 |
@@ -101,7 +103,8 @@
 
 1. **release 签名 + 首个 GitHub Release**（升级链路现在断的）
 2. M5 里剩下的低风险只读页：日志导出与 trace、对话记录导出
-3. 系统配置、命令、会话管理
-4. 知识库（写操作多，放最后）
-5. M4 深度：编辑/重新生成 → 线程 → 项目
-6. 工程债穿插：拆 `AstrApi`，给新端点补测试
+3. 命令管理、会话管理
+4. 配置档内容编辑与 `/config-routes`
+5. 知识库（写操作多，放最后）
+6. M4 深度：编辑/重新生成 → 线程 → 项目
+7. 工程债穿插：拆 `AstrApi`，给新端点补测试
