@@ -644,4 +644,68 @@ class AstrApi(private val client: AstrClient) {
             scope = "system",
         )
     }
+
+    // ---- M5：备份（system scope，下载走 token 而不是凭据头） ----
+
+    suspend fun backups(page: Int = 1, pageSize: Int = 50): BackupListPayload = client.get(
+        path = "api/v1/backups?page=$page&page_size=$pageSize",
+        serializer = BackupListPayload.serializer(),
+        scope = "system",
+    )
+
+    /** 导出是后台任务：只回 task_id，进度用 [backupTask] 轮询。 */
+    suspend fun createBackup(): String = client.post(
+        path = "api/v1/backups",
+        body = null,
+        serializer = BackupTaskCreated.serializer(),
+        scope = "system",
+    ).taskId
+
+    suspend fun backupTask(taskId: String): BackupTask = client.get(
+        path = "api/v1/backups/tasks/$taskId",
+        serializer = BackupTask.serializer(),
+        scope = "system",
+    )
+
+    suspend fun checkBackup(filename: String): BackupPrecheck = client.post(
+        path = "api/v1/backups/${pathSegment(filename)}/check",
+        body = null,
+        serializer = BackupPrecheck.serializer(),
+        scope = "system",
+    )
+
+    /** 必须显式 confirmed，否则服务端直接拒绝；导入会清空并覆盖现有数据。 */
+    suspend fun importBackup(filename: String): String = client.post(
+        path = "api/v1/backups/${pathSegment(filename)}/import",
+        body = AstrClient.json.encodeToString(
+            JsonObject.serializer(),
+            buildJsonObject { put("confirmed", JsonPrimitive(true)) },
+        ),
+        serializer = BackupTaskCreated.serializer(),
+        scope = "system",
+    ).taskId
+
+    suspend fun renameBackup(filename: String, newName: String) {
+        client.patch(
+            path = "api/v1/backups/${pathSegment(filename)}",
+            body = AstrClient.json.encodeToString(
+                JsonObject.serializer(),
+                buildJsonObject { put("new_name", JsonPrimitive(newName)) },
+            ),
+            serializer = JsonObject.serializer(),
+            scope = "system",
+        )
+    }
+
+    suspend fun deleteBackup(filename: String) {
+        client.delete(
+            path = "api/v1/backups/${pathSegment(filename)}",
+            serializer = JsonObject.serializer(),
+            scope = "system",
+        )
+    }
 }
+
+/** 备份文件名进 URL path，空格和中文都要编码。 */
+internal fun pathSegment(value: String): String =
+    java.net.URLEncoder.encode(value, "UTF-8").replace("+", "%20")

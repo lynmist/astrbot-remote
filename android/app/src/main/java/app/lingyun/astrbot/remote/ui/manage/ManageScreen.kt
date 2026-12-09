@@ -34,6 +34,7 @@ fun ManageScreen(
     onOpenLogs: () -> Unit,
     onOpenCron: () -> Unit,
     onOpenApiKeys: () -> Unit,
+    onOpenBackups: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
 
@@ -87,6 +88,8 @@ fun ManageScreen(
         ManageRow(index = "11", title = "定时任务", subtitle = "cron 表达式、启停与立即运行", onClick = onOpenCron)
         HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.45f))
         ManageRow(index = "12", title = "API Key", subtitle = "新建、吊销与删除", onClick = onOpenApiKeys)
+        HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.45f))
+        ManageRow(index = "13", title = "备份", subtitle = "导出、下载、检查与导入", onClick = onOpenBackups)
         HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.45f))
 
         Spacer(Modifier.height(20.dp))

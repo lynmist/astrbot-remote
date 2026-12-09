@@ -89,3 +89,65 @@ data class ApiKey(
 
     val active: Boolean get() = !revoked && !expired
 }
+
+/** `GET /backups` → `{items,total,page,page_size}`；`created_at` 是 mtime 的 unix 秒。 */
+@Serializable
+data class BackupListPayload(
+    val items: List<BackupItem> = emptyList(),
+    val total: Int = 0,
+    val page: Int = 1,
+    @SerialName("page_size") val pageSize: Int = 50,
+)
+
+@Serializable
+data class BackupItem(
+    val filename: String = "",
+    val size: Long = 0,
+    @SerialName("created_at") val createdAt: Double = 0.0,
+    val type: String = "",
+    @SerialName("astrbot_version") val version: String? = null,
+    @SerialName("exported_at") val exportedAt: String? = null,
+)
+
+/** 创建导出 / 导入都只回一个 task_id，进度另查。 */
+@Serializable
+data class BackupTaskCreated(
+    @SerialName("task_id") val taskId: String = "",
+    val message: String? = null,
+)
+
+@Serializable
+data class BackupTask(
+    @SerialName("task_id") val id: String = "",
+    val type: String = "",
+    val status: String = "",
+    val progress: BackupProgress? = null,
+    val result: JsonObject? = null,
+    val error: String? = null,
+) {
+    val done: Boolean get() = status == "completed" || status == "failed"
+}
+
+@Serializable
+data class BackupProgress(
+    val status: String = "",
+    val stage: String = "",
+    val current: Int = 0,
+    val total: Int = 0,
+    val message: String = "",
+)
+
+/** `POST /backups/{filename}/check` 的预检查结果。 */
+@Serializable
+data class BackupPrecheck(
+    val valid: Boolean = false,
+    @SerialName("can_import") val canImport: Boolean = false,
+    @SerialName("version_status") val versionStatus: String = "",
+    @SerialName("backup_version") val backupVersion: String = "",
+    @SerialName("current_version") val currentVersion: String = "",
+    @SerialName("backup_time") val backupTime: String = "",
+    @SerialName("confirm_message") val confirmMessage: String = "",
+    val warnings: List<String> = emptyList(),
+    val error: String = "",
+    @SerialName("backup_summary") val summary: JsonObject? = null,
+)

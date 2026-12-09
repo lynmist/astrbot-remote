@@ -51,6 +51,7 @@ import androidx.navigation.navArgument
 import app.lingyun.astrbot.remote.ui.adapters.AdapterEditorScreen
 import app.lingyun.astrbot.remote.ui.adapters.AdaptersScreen
 import app.lingyun.astrbot.remote.ui.apikeys.ApiKeysScreen
+import app.lingyun.astrbot.remote.ui.backups.BackupsScreen
 import app.lingyun.astrbot.remote.ui.chat.ChatScreen
 import app.lingyun.astrbot.remote.ui.connections.ConnectionEditorScreen
 import app.lingyun.astrbot.remote.ui.connections.ConnectionsScreen
@@ -92,6 +93,7 @@ fun AstrBotApp(
         current == "logs" ||
         current == "cron" ||
         current == "apikeys" ||
+        current == "backups" ||
         current?.startsWith("connection") == true
 
     Scaffold(
@@ -149,6 +151,7 @@ fun AstrBotApp(
                     onOpenLogs = { nav.navigate("logs") },
                     onOpenCron = { nav.navigate("cron") },
                     onOpenApiKeys = { nav.navigate("apikeys") },
+                    onOpenBackups = { nav.navigate("backups") },
                 )
             }
             composable("plugin-sources") { PluginSourcesScreen() }
@@ -160,6 +163,7 @@ fun AstrBotApp(
             composable("logs") { LogsScreen() }
             composable("cron") { CronScreen() }
             composable("apikeys") { ApiKeysScreen() }
+            composable("backups") { BackupsScreen() }
             composable("plugins") {
                 PluginsScreen(onOpenPlugin = { id -> nav.navigate("plugin?pluginId=$id") })
             }
