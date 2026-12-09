@@ -10,7 +10,7 @@
 |---|---|---|
 | M4 聊天 | 可用但有深度缺口 | 会话/历史/发送/流式/停止/续传/附件/引用/配置/图片都通了；编辑、重新生成、线程、项目未接 |
 | M4.5 消息推送 | 可用 | 管理页 09，`/im/bots` + `/im/messages` |
-| M5 系统页 | 进行中 | 已接：日志（`e9fc223`）、定时任务、API Key 管理；**更新按用户要求暂不做**；备份、知识库、系统配置、命令、会话管理、对话记录未接 |
+| M5 系统页 | 进行中 | 已接：日志、定时任务、API Key 管理（`e9fc223`）、备份（`6b5e703`）；**更新按用户要求暂不做**；知识库、系统配置、命令、会话管理、对话记录未接 |
 | M6 WebView / 通知 | 未开始 | 插件页面、交互卡片、通知 |
 | 发布 | 未开始 | 只有 debug APK，不能覆盖升级 |
 
@@ -44,18 +44,19 @@
 
 鉴权记号：`system` / `config` / `data` / `kb` / `tool` 是 scope；带 `JWT` 的只能管理员会话。
 
-已完成（`4217734` + `e9fc223`，CI 绿）：
+已完成（`4217734` + `e9fc223` + `6b5e703`，CI 绿）：
 
 - **日志**（管理页 10）：`GET /logs/history` 拉环形缓存，`GET /logs/live` 接 SSE 实时 tail，保留最近 400 行；错误级别高亮。未接：`/logs/export`（ZIP 下载）、trace 面板。
 - **定时任务**（管理页 11）：`GET/POST/PATCH/DELETE /cron/jobs` + `POST /cron/jobs/{id}/run`；列表显示 cron、会话 umo、下次执行、上次失败；新建/编辑只发 `name/cron_expression/session/note`，启停走局部 PATCH。
 - **API Key**（管理页 12）：列表、新建（可选 scope 与有效天数）、吊销、删除；新建后弹窗显示一次明文并允许长按复制。
+- **备份**（管理页 13）：列表、导出（后台任务轮询）、预检查、覆盖导入（二次确认）、重命名、删除；下载走 `?token=<jwt>`，保存到 cache 后经 FileProvider 交给系统分享面板。上传备份（分片 5 个端点）未接。
 
 未做（按用户要求跳过「更新」）：
 
 | 分组 | 端点 | 鉴权 | 备注 |
 |---|---|---|---|
 | 更新 | `GET /updates/check`、`/updates/releases`、`GET /updates/progress/{task_id}`、`POST /updates/core`、`/updates/dashboard`、`POST /pip/install` | system + JWT | **本轮跳过**；长任务，提交后用 `task_id` 轮询 |
-| 备份 | `GET/POST /backups`、`/backups/upload/{init,chunk,complete,abort,status}`、`GET/PATCH/DELETE /backups/{name}`、`POST /backups/{name}/check`、`/import`、`GET /backups/tasks/{id}` | system + JWT | 导入会覆盖数据，必须二次确认；文件名是路径参数 |
+| 备份上传 / 分片 | `POST /backups/upload`、`/backups/upload/{init,chunk,complete,abort,status}` | system + JWT | 手机端上传 ZIP 的场景少，先不做 |
 | 日志导出 / trace | `GET /logs/export`、`GET/PUT /trace/settings`、`GET /trace/history`、`/trace/{id}` | system + JWT | 导出是 ZIP（`FileResponse`），要走裸字节下载 |
 | 知识库 | `/knowledge-bases` CRUD、`/{id}/documents`（上传/导入/URL 导入/删除）、`/{id}/chunks`、`/{id}/retrieve`、`/tasks/{id}` | kb + JWT | API Key 没有 kb scope，必须管理员；文档处理是异步任务 |
 | 系统配置 | `GET /system-config`、`/schema`、`/runtime`、`/config-profiles` CRUD、`/config-routes` CRUD | config | 动态表单，结构比插件配置更大；`config-routes` 是 umo → 配置档 |
@@ -98,7 +99,7 @@
 ## 建议顺序
 
 1. **release 签名 + 首个 GitHub Release**（升级链路现在断的）
-2. M5 里剩下的低风险只读页：备份列表/下载、对话记录、日志导出与 trace
+2. M5 里剩下的低风险只读页：对话记录、日志导出与 trace
 3. 系统配置、命令、会话管理
 4. 知识库（写操作多，放最后）
 5. M4 深度：编辑/重新生成 → 线程 → 项目
