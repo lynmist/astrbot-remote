@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
@@ -72,14 +73,18 @@ class ProfileStore(
         .map { value -> value?.takeIf { it.isNotBlank() } }
         .flowOn(Dispatchers.IO)
 
-    suspend fun upsert(profile: Profile) = mutex.withLock {
-        val current = readStrict()
-        write(current.filterNot { it.id == profile.id } + profile)
+    suspend fun upsert(profile: Profile) = withContext(Dispatchers.IO) {
+        mutex.withLock {
+            val current = readStrict()
+            write(current.filterNot { it.id == profile.id } + profile)
+        }
     }
 
-    suspend fun delete(id: String) = mutex.withLock {
-        val current = readStrict()
-        write(current.filterNot { it.id == id })
+    suspend fun delete(id: String) = withContext(Dispatchers.IO) {
+        mutex.withLock {
+            val current = readStrict()
+            write(current.filterNot { it.id == id })
+        }
     }
 
     suspend fun setActive(id: String) = mutex.withLock {

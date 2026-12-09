@@ -18,10 +18,12 @@ import app.lingyun.astrbot.remote.core.net.PinnedTls
 import app.lingyun.astrbot.remote.core.net.SseClient
 import app.lingyun.astrbot.remote.core.profile.ProfileStore
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -205,11 +207,13 @@ class ChatViewModel @Inject constructor(
             }
             return
         }
+        // 历史最多 200 条，解析放后台，别在主线程做 JsonTree 遍历。
+        val messages = withContext(Dispatchers.Default) { detail.history.map(::parse) }
         _state.update {
             it.copy(
                 loading = false,
                 error = null,
-                messages = detail.history.map(::parse),
+                messages = messages,
             )
         }
     }
