@@ -37,7 +37,7 @@ android/
 
 ## 构建
 
-CI 在 `.github/workflows/android.yml`，push 产出 debug APK artifact。
+CI 在 `.github/workflows/android.yml`，push 产出 debug 与 release（R8）两个 APK artifact。**日常安装用 `astrbot-remote-release`**：debug 包不跑 R8，低端机上滚动会明显掉帧。
 
 本地需要 JDK 17 + Android SDK，或直接用 GitHub Actions。
 
@@ -68,7 +68,7 @@ CI 在 assemble 之前先跑这段，失败时把测试报告作为 artifact 上
 - M3 插件、人格、MCP、Skills（插件：列表/详情/更新/文档/配置（含 dict/file/template_list）/插件源/市场（已安装标记与安装轮询）/本地 ZIP 安装；人格：新建、删除、改提示词、文件夹与移动；MCP：列表/启停/新建/编辑/删除/测试；Skills：列表与启停）
 - M4 聊天（完成：会话列表/切换/重命名/删除、历史渲染、思考展开、工具名、引用回复、SSE 流式发送、停止、断线续传、附件上传、对话配置切换、历史图片渲染）
 - M4.5 消息推送（完成：`/im/bots` 选平台、群聊/私聊、umo 拼接、`POST /im/messages` 发纯文本）
-- M5 系统页（进行中：日志历史 + 实时 tail、定时任务、API Key、备份导出/下载/预检查/导入、对话记录列表/详情/重命名/删除、系统配置整份 JSON 查看/保存、配置档新建/改名/删除；更新暂不做，知识库/命令/会话未接）
+- M5 系统页（完成，管理页 10–20：日志 + 实时 tail + 导出 ZIP + TRACE 开关、定时任务、API Key、备份导出/下载/预检查/导入/上传、对话记录（含 JSONL 导出）、系统配置、配置档内容与路由、命令、调用链、会话规则/分组、知识库；更新暂不做）
 - M6 插件 WebView、通知、签名发布
 
 ## 许可
