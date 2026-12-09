@@ -10,7 +10,7 @@
 |---|---|---|
 | M4 聊天 | 可用但有深度缺口 | 会话/历史/发送/流式/停止/续传/附件/引用/配置/图片都通了；编辑、重新生成、线程、项目未接 |
 | M4.5 消息推送 | 可用 | 管理页 09，`/im/bots` + `/im/messages` |
-| M5 系统页 | 进行中 | 已接：日志、定时任务、API Key 管理（`e9fc223`）、备份（`6b5e703`）；**更新按用户要求暂不做**；知识库、系统配置、命令、会话管理、对话记录未接 |
+| M5 系统页 | 进行中 | 已接：日志、定时任务、API Key 管理（`e9fc223`）、备份（`6b5e703`）、对话记录（`fa12225`）；**更新按用户要求暂不做**；知识库、系统配置、命令、会话管理未接 |
 | M6 WebView / 通知 | 未开始 | 插件页面、交互卡片、通知 |
 | 发布 | 未开始 | 只有 debug APK，不能覆盖升级 |
 
@@ -50,6 +50,7 @@
 - **定时任务**（管理页 11）：`GET/POST/PATCH/DELETE /cron/jobs` + `POST /cron/jobs/{id}/run`；列表显示 cron、会话 umo、下次执行、上次失败；新建/编辑只发 `name/cron_expression/session/note`，启停走局部 PATCH。
 - **API Key**（管理页 12）：列表、新建（可选 scope 与有效天数）、吊销、删除；新建后弹窗显示一次明文并允许长按复制。
 - **备份**（管理页 13）：列表、导出（后台任务轮询）、预检查、覆盖导入（二次确认）、重命名、删除；下载走 `?token=<jwt>`，保存到 cache 后经 FileProvider 交给系统分享面板。上传备份（分片 5 个端点）未接。
+- **对话记录**（管理页 14）：`GET /conversations` 列表（固定 `include_history=false`，分页 + 平台过滤 + 关键词）、详情 `GET /conversations/{cid}?user_id=`（history 是 JSON 字符串，客户端解析 role/content）、重命名、删除。导出 JSONL（`POST /conversations/export`）未接。
 
 未做（按用户要求跳过「更新」）：
 
@@ -62,7 +63,7 @@
 | 系统配置 | `GET /system-config`、`/schema`、`/runtime`、`/config-profiles` CRUD、`/config-routes` CRUD | config | 动态表单，结构比插件配置更大；`config-routes` 是 umo → 配置档 |
 | 命令 | `GET /commands`、`/commands/conflicts`、`PATCH /commands/{command_id}` | tool | command_id 含路径，注意编码；改的是启用/别名/权限 |
 | 会话管理 | `GET /sessions/active-umos`、`/senders`、`/rules`、`/overrides`、`GET/POST /session-groups` | data | 规则与分组都是服务端结构，别在客户端造 schema |
-| 对话记录 | `GET /conversations`、`/filter-options`、`/export`、`/batch-delete`、`PUT /{id}/messages`、`GET/PATCH/DELETE /{id}` | data | 与聊天页不同源（这是 WebChat/平台历史），导出用 POST |
+| 对话记录导出 | `POST /conversations/export`（JSONL 流） | data | 需要先按 `conversations:[{user_id,cid}]` 选中，再把流存盘并分享 |
 | T2I 模板 | `/t2i/templates` CRUD、`/t2i/templates/active`、`reset` | config | 模板是 HTML + 变量，编辑体验接近代码编辑器 |
 | Agent 配置 | `/agent-configs` CRUD、`/agent-runtimes` | config | runtime 列表由服务端给，表单按 runtime 变化 |
 
@@ -99,7 +100,7 @@
 ## 建议顺序
 
 1. **release 签名 + 首个 GitHub Release**（升级链路现在断的）
-2. M5 里剩下的低风险只读页：对话记录、日志导出与 trace
+2. M5 里剩下的低风险只读页：日志导出与 trace、对话记录导出
 3. 系统配置、命令、会话管理
 4. 知识库（写操作多，放最后）
 5. M4 深度：编辑/重新生成 → 线程 → 项目
