@@ -27,6 +27,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,6 +51,8 @@ fun ChatScreen(
     val colors = MaterialTheme.colorScheme
     var picking by remember { mutableStateOf(false) }
     var configPicking by remember { mutableStateOf(false) }
+    // 草稿留在本地：每敲一个字都写 ViewModel 会让整页（含消息列表）重组。
+    var draft by rememberSaveable { mutableStateOf("") }
     var renaming by remember { mutableStateOf<app.lingyun.astrbot.remote.core.api.ChatSession?>(null) }
     var deleting by remember { mutableStateOf<app.lingyun.astrbot.remote.core.api.ChatSession?>(null) }
     val context = LocalContext.current
@@ -234,15 +237,23 @@ fun ChatScreen(
                     Text(if (state.uploading) "上传中" else "附件", fontSize = 12.sp)
                 }
                 OutlinedTextField(
-                    value = state.draft,
-                    onValueChange = viewModel::updateDraft,
+                    value = draft,
+                    onValueChange = { draft = it },
                     placeholder = { Text("发消息…", fontSize = 12.sp) },
                     maxLines = 4,
                     modifier = Modifier.weight(1f),
                 )
                 TextButton(
-                    onClick = { if (state.sending) viewModel.stop() else viewModel.send() },
-                    enabled = if (state.sending) true else state.draft.isNotBlank(),
+                    onClick = {
+                        if (state.sending) {
+                            viewModel.stop()
+                        } else {
+                            viewModel.updateDraft(draft)
+                            draft = ""
+                            viewModel.send()
+                        }
+                    },
+                    enabled = if (state.sending) true else draft.isNotBlank(),
                 ) {
                     Text(if (state.sending) "停止" else "发送", fontSize = 12.sp)
                 }

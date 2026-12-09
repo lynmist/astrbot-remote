@@ -20,6 +20,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
@@ -39,6 +42,8 @@ fun ConversationsScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val colors = MaterialTheme.colorScheme
+    // 关键词留在本地，点「搜索」才写 ViewModel，避免每敲一个字都重组整个列表。
+    var keyword by rememberSaveable { mutableStateOf("") }
 
     LaunchedEffect(Unit) { viewModel.refresh() }
 
@@ -75,8 +80,8 @@ fun ConversationsScreen(
             )
             Spacer(Modifier.height(12.dp))
             OutlinedTextField(
-                value = state.keyword,
-                onValueChange = viewModel::setKeyword,
+                value = keyword,
+                onValueChange = { keyword = it },
                 label = { Text("搜索消息内容") },
                 singleLine = true,
                 textStyle = MaterialTheme.typography.bodySmall,
@@ -104,7 +109,10 @@ fun ConversationsScreen(
                         )
                     }
                 }
-                TextButton(onClick = { viewModel.search() }) {
+                TextButton(onClick = {
+                    viewModel.setKeyword(keyword)
+                    viewModel.search()
+                }) {
                     Text("搜索", fontSize = 11.sp, color = colors.primary)
                 }
             }

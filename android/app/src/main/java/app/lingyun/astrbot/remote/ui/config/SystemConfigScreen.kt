@@ -119,21 +119,25 @@ fun SystemConfigScreen(viewModel: SystemConfigViewModel = hiltViewModel()) {
                     color = colors.onSurfaceVariant,
                 )
             }
-        } else if (state.loading && state.text.isBlank()) {
-            item {
-                Spacer(Modifier.height(14.dp))
-                Text("读取中…", color = colors.onSurfaceVariant)
-            }
         } else {
-            item {
-                Spacer(Modifier.height(12.dp))
-                Text(
-                    text = state.text,
-                    fontSize = 10.sp,
-                    lineHeight = 14.sp,
-                    fontFamily = FontFamily.Monospace,
-                    color = colors.onBackground,
-                )
+            // 配置动辄上千行，整块 Text 的一次性测量很贵；按 120 行切块放进 LazyColumn。
+            val chunks = state.text.split('\n').chunked(120)
+            chunks.forEach { lines ->
+                item {
+                    Text(
+                        text = lines.joinToString("\n"),
+                        fontSize = 10.sp,
+                        lineHeight = 14.sp,
+                        fontFamily = FontFamily.Monospace,
+                        color = colors.onBackground,
+                    )
+                }
+            }
+            if (state.text.isBlank()) {
+                item {
+                    Spacer(Modifier.height(14.dp))
+                    Text("读取中…", color = colors.onSurfaceVariant)
+                }
             }
         }
 
