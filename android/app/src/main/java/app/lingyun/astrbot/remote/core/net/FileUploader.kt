@@ -57,6 +57,26 @@ class FileUploader(private val http: OkHttpClient) {
         (payload["message"] as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() } ?: "已上传"
     }
 
+    /** 知识库文档上传：multipart 字段名是 `file`，kb_id 在路径里。 */
+    suspend fun uploadKnowledgeDocument(
+        baseUrl: HttpUrl,
+        headers: Map<String, String>,
+        kbId: String,
+        bytes: ByteArray,
+        filename: String,
+    ): String = withContext(Dispatchers.IO) {
+        val payload = post(
+            baseUrl,
+            headers,
+            "api/v1/knowledge-bases/$kbId/documents",
+            bytes,
+            filename,
+            null,
+            "kb",
+        )
+        (payload["message"] as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() } ?: "已上传"
+    }
+
     private fun post(
         baseUrl: HttpUrl,
         headers: Map<String, String>,

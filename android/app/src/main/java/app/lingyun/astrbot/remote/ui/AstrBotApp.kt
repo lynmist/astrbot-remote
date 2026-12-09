@@ -64,6 +64,8 @@ import app.lingyun.astrbot.remote.ui.conversations.ConversationsScreen
 import app.lingyun.astrbot.remote.ui.cron.CronScreen
 import app.lingyun.astrbot.remote.ui.deck.DeckScreen
 import app.lingyun.astrbot.remote.ui.im.ImScreen
+import app.lingyun.astrbot.remote.ui.knowledge.KnowledgeDocsScreen
+import app.lingyun.astrbot.remote.ui.knowledge.KnowledgeScreen
 import app.lingyun.astrbot.remote.ui.logs.LogsScreen
 import app.lingyun.astrbot.remote.ui.manage.ManageScreen
 import app.lingyun.astrbot.remote.ui.market.MarketScreen
@@ -77,6 +79,7 @@ import app.lingyun.astrbot.remote.ui.plugins.PluginsScreen
 import app.lingyun.astrbot.remote.ui.providers.ProviderDetailScreen
 import app.lingyun.astrbot.remote.ui.providers.ProviderSourceNewScreen
 import app.lingyun.astrbot.remote.ui.providers.ProvidersScreen
+import app.lingyun.astrbot.remote.ui.sessions.SessionsScreen
 import app.lingyun.astrbot.remote.ui.skills.SkillsScreen
 import app.lingyun.astrbot.remote.ui.traces.TraceDetailScreen
 import app.lingyun.astrbot.remote.ui.traces.TracesScreen
@@ -106,6 +109,9 @@ fun AstrBotApp(
         current == "config-profiles" ||
         current == "commands" ||
         current == "traces" ||
+        current == "sessions" ||
+        current == "knowledge" ||
+        current?.startsWith("knowledge-docs") == true ||
         current?.startsWith("trace") == true ||
         current?.startsWith("config-profile") == true ||
         current?.startsWith("conversation") == true ||
@@ -172,6 +178,8 @@ fun AstrBotApp(
                     onOpenConfigProfiles = { nav.navigate("config-profiles") },
                     onOpenCommands = { nav.navigate("commands") },
                     onOpenTraces = { nav.navigate("traces") },
+                    onOpenSessions = { nav.navigate("sessions") },
+                    onOpenKnowledge = { nav.navigate("knowledge") },
                 )
             }
             composable("plugin-sources") { PluginSourcesScreen() }
@@ -205,6 +213,22 @@ fun AstrBotApp(
                 )
             }
             composable("commands") { CommandsScreen() }
+            composable("sessions") { SessionsScreen() }
+            composable("knowledge") {
+                KnowledgeScreen(onOpen = { kbId -> nav.navigate("knowledge-docs?kb=$kbId") })
+            }
+            composable(
+                route = "knowledge-docs?kb={kb}",
+                arguments = listOf(
+                    navArgument("kb") {
+                        type = NavType.StringType
+                        nullable = true
+                        defaultValue = ""
+                    },
+                ),
+            ) { entry ->
+                KnowledgeDocsScreen(kbId = entry.arguments?.getString("kb").orEmpty())
+            }
             composable("traces") {
                 TracesScreen(onOpen = { id -> nav.navigate("trace?id=$id") })
             }

@@ -629,6 +629,120 @@ class AstrApi(private val client: AstrClient) {
         )
     }
 
+    // ---- M5：会话规则与分组（data scope） ----
+
+    suspend fun sessionRules(page: Int = 1, pageSize: Int = 50, search: String? = null): SessionRulesPayload {
+        val query = buildString {
+            append("page=").append(page)
+            append("&page_size=").append(pageSize)
+            search?.takeIf { it.isNotBlank() }?.let { append("&search=").append(queryParam(it)) }
+        }
+        return client.get(
+            path = "api/v1/sessions/rules?$query",
+            serializer = SessionRulesPayload.serializer(),
+            scope = "data",
+        )
+    }
+
+    /** `rule_key` 省略时只清覆盖；`config_binding` 会连配置档绑定一起清掉。 */
+    suspend fun deleteSessionRule(umo: String, ruleKey: String?) {
+        client.post(
+            path = "api/v1/sessions/rules/delete",
+            body = AstrClient.json.encodeToString(
+                JsonObject.serializer(),
+                buildJsonObject {
+                    put("umo", JsonPrimitive(umo))
+                    ruleKey?.takeIf { it.isNotBlank() }?.let { put("rule_key", JsonPrimitive(it)) }
+                },
+            ),
+            serializer = JsonObject.serializer(),
+            scope = "data",
+        )
+    }
+
+    suspend fun sessionGroups(): List<SessionGroup> = client.get(
+        path = "api/v1/session-groups",
+        serializer = SessionGroupsPayload.serializer(),
+        scope = "data",
+    ).groups
+
+    suspend fun createSessionGroup(name: String) {
+        client.post(
+            path = "api/v1/session-groups",
+            body = AstrClient.json.encodeToString(
+                JsonObject.serializer(),
+                buildJsonObject { put("name", JsonPrimitive(name)) },
+            ),
+            serializer = JsonObject.serializer(),
+            scope = "data",
+        )
+    }
+
+    suspend fun deleteSessionGroup(groupId: String) {
+        client.delete(
+            path = "api/v1/session-groups/${pathSegment(groupId)}",
+            serializer = JsonObject.serializer(),
+            scope = "data",
+        )
+    }
+
+    // ---- M5：知识库（kb scope，API Key 默认没有，必须管理员会话） ----
+
+    suspend fun knowledgeBases(page: Int = 1, pageSize: Int = 50): KnowledgeListPayload = client.get(
+        path = "api/v1/knowledge-bases?page=$page&page_size=$pageSize",
+        serializer = KnowledgeListPayload.serializer(),
+        scope = "kb",
+    )
+
+    /** 创建只关心是否成功，返回结构各版本有出入，按原始 JSON 收。 */
+    suspend fun createKnowledgeBase(
+        name: String,
+        embeddingProviderId: String,
+        description: String?,
+        emoji: String?,
+    ) {
+        client.post(
+            path = "api/v1/knowledge-bases",
+            body = AstrClient.json.encodeToString(
+                JsonObject.serializer(),
+                buildJsonObject {
+                    put("kb_name", JsonPrimitive(name))
+                    put("embedding_provider_id", JsonPrimitive(embeddingProviderId))
+                    description?.takeIf { it.isNotBlank() }?.let { put("description", JsonPrimitive(it)) }
+                    emoji?.takeIf { it.isNotBlank() }?.let { put("emoji", JsonPrimitive(it)) }
+                },
+            ),
+            serializer = JsonObject.serializer(),
+            scope = "kb",
+        )
+    }
+
+    suspend fun deleteKnowledgeBase(kbId: String) {
+        client.delete(
+            path = "api/v1/knowledge-bases/${pathSegment(kbId)}",
+            serializer = JsonObject.serializer(),
+            scope = "kb",
+        )
+    }
+
+    suspend fun knowledgeDocuments(
+        kbId: String,
+        page: Int = 1,
+        pageSize: Int = 100,
+    ): KnowledgeDocumentsPayload = client.get(
+        path = "api/v1/knowledge-bases/${pathSegment(kbId)}/documents?page=$page&page_size=$pageSize",
+        serializer = KnowledgeDocumentsPayload.serializer(),
+        scope = "kb",
+    )
+
+    suspend fun deleteKnowledgeDocument(kbId: String, docId: String) {
+        client.delete(
+            path = "api/v1/knowledge-bases/${pathSegment(kbId)}/documents/${pathSegment(docId)}",
+            serializer = JsonObject.serializer(),
+            scope = "kb",
+        )
+    }
+
     suspend fun cronJobs(): List<CronJob> = client.get(
         path = "api/v1/cron/jobs",
         serializer = ListSerializer(CronJob.serializer()),

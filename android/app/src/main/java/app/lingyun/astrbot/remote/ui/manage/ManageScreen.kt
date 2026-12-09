@@ -40,6 +40,8 @@ fun ManageScreen(
     onOpenConfigProfiles: () -> Unit,
     onOpenCommands: () -> Unit,
     onOpenTraces: () -> Unit,
+    onOpenSessions: () -> Unit,
+    onOpenKnowledge: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
 
@@ -106,10 +108,14 @@ fun ManageScreen(
         HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.45f))
         ManageRow(index = "18", title = "调用链", subtitle = "TRACE 采集的请求记录", onClick = onOpenTraces)
         HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.45f))
+        ManageRow(index = "19", title = "会话管理", subtitle = "规则解绑与自定义分组", onClick = onOpenSessions)
+        HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.45f))
+        ManageRow(index = "20", title = "知识库", subtitle = "新建、文档上传与删除", onClick = onOpenKnowledge)
+        HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.45f))
 
         Spacer(Modifier.height(20.dp))
         Text(
-            text = "知识库、会话管理会按 M5 的顺序接到这里，顺序固定，不再加层级。",
+            text = "更新与备份上传之外的 M5 页面都在这里，顺序固定，不再加层级。",
             fontSize = 10.5.sp,
             lineHeight = 16.sp,
             color = colors.onSurfaceVariant,
