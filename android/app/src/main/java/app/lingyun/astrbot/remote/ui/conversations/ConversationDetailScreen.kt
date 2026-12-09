@@ -1,5 +1,6 @@
 package app.lingyun.astrbot.remote.ui.conversations
 
+import android.content.Intent
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -22,9 +23,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.FileProvider
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
@@ -37,10 +40,27 @@ fun ConversationDetailScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val colors = MaterialTheme.colorScheme
+    val context = LocalContext.current
     var renaming by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
 
     LaunchedEffect(cid, userId) { viewModel.load(cid, userId) }
+
+    val saved = state.saved
+    LaunchedEffect(saved) {
+        if (saved != null) {
+            runCatching {
+                val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", saved)
+                val intent = Intent(Intent.ACTION_SEND).apply {
+                    type = "application/octet-stream"
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                context.startActivity(Intent.createChooser(intent, "导出对话"))
+            }
+            viewModel.dismissSaved()
+        }
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -76,6 +96,12 @@ fun ConversationDetailScreen(
             Row {
                 TextButton(onClick = { renaming = true }, enabled = !state.busy) {
                     Text("重命名", fontSize = 11.sp)
+                }
+                TextButton(
+                    onClick = { viewModel.export() },
+                    enabled = !state.busy && !state.exporting,
+                ) {
+                    Text(if (state.exporting) "导出中…" else "导出 JSONL", fontSize = 11.sp)
                 }
                 TextButton(onClick = { deleting = true }, enabled = !state.busy) {
                     Text("删除", fontSize = 11.sp, color = colors.error)

@@ -46,6 +46,17 @@ class FileUploader(private val http: OkHttpClient) {
         (payload["message"] as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() } ?: "安装成功"
     }
 
+    /** 备份直传（`POST /backups/upload`，multipart 字段也是 file）。 */
+    suspend fun uploadBackup(
+        baseUrl: HttpUrl,
+        headers: Map<String, String>,
+        bytes: ByteArray,
+        filename: String,
+    ): String = withContext(Dispatchers.IO) {
+        val payload = post(baseUrl, headers, "api/v1/backups/upload", bytes, filename, "application/zip", "system")
+        (payload["message"] as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() } ?: "已上传"
+    }
+
     private fun post(
         baseUrl: HttpUrl,
         headers: Map<String, String>,

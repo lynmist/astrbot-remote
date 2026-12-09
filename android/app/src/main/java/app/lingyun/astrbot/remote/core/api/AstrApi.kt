@@ -571,6 +571,18 @@ class AstrApi(private val client: AstrClient) {
         scope = "system",
     ).traceEnable
 
+    suspend fun setTraceEnabled(enabled: Boolean) {
+        client.put(
+            path = "api/v1/trace/settings",
+            body = AstrClient.json.encodeToString(
+                JsonObject.serializer(),
+                buildJsonObject { put("trace_enable", JsonPrimitive(enabled)) },
+            ),
+            serializer = JsonObject.serializer(),
+            scope = "system",
+        )
+    }
+
     suspend fun cronJobs(): List<CronJob> = client.get(
         path = "api/v1/cron/jobs",
         serializer = ListSerializer(CronJob.serializer()),
@@ -826,6 +838,54 @@ class AstrApi(private val client: AstrClient) {
             body = AstrClient.json.encodeToString(JsonObject.serializer(), config),
             serializer = JsonObject.serializer(),
             scope = "config",
+        )
+    }
+
+    // ---- M5：命令管理（tool scope，API Key 默认没有，一般要管理员会话） ----
+
+    suspend fun commands(): CommandListPayload = client.get(
+        path = "api/v1/commands",
+        serializer = CommandListPayload.serializer(),
+        scope = "tool",
+    )
+
+    /** 服务端 PATCH 一次只处理一个分支：enabled / alias / permission_group。 */
+    suspend fun setCommandEnabled(handler: String, enabled: Boolean) {
+        client.patch(
+            path = "api/v1/commands/${pathSegment(handler)}",
+            body = AstrClient.json.encodeToString(
+                JsonObject.serializer(),
+                buildJsonObject { put("enabled", JsonPrimitive(enabled)) },
+            ),
+            serializer = JsonObject.serializer(),
+            scope = "tool",
+        )
+    }
+
+    suspend fun renameCommand(handler: String, alias: String, aliases: List<String>) {
+        client.patch(
+            path = "api/v1/commands/${pathSegment(handler)}",
+            body = AstrClient.json.encodeToString(
+                JsonObject.serializer(),
+                buildJsonObject {
+                    put("alias", JsonPrimitive(alias))
+                    put("aliases", buildJsonArray { aliases.forEach { add(JsonPrimitive(it)) } })
+                },
+            ),
+            serializer = JsonObject.serializer(),
+            scope = "tool",
+        )
+    }
+
+    suspend fun setCommandPermission(handler: String, permission: String) {
+        client.patch(
+            path = "api/v1/commands/${pathSegment(handler)}",
+            body = AstrClient.json.encodeToString(
+                JsonObject.serializer(),
+                buildJsonObject { put("permission_group", JsonPrimitive(permission)) },
+            ),
+            serializer = JsonObject.serializer(),
+            scope = "tool",
         )
     }
 }

@@ -1,13 +1,18 @@
 package app.lingyun.astrbot.remote.ui.conversations
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.lingyun.astrbot.remote.core.api.ConversationDetail
 import app.lingyun.astrbot.remote.core.api.JsonTree
 import app.lingyun.astrbot.remote.core.conn.ActiveConnection
+import app.lingyun.astrbot.remote.core.net.AstrBaseUrl
 import app.lingyun.astrbot.remote.core.net.AstrClient
+import app.lingyun.astrbot.remote.core.net.FileDownloader
+import app.lingyun.astrbot.remote.core.net.PinnedTls
 import app.lingyun.astrbot.remote.core.profile.ProfileStore
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -15,7 +20,11 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import okhttp3.OkHttpClient
+import java.io.File
 import javax.inject.Inject
 
 /**
@@ -26,6 +35,7 @@ import javax.inject.Inject
 class ConversationDetailViewModel @Inject constructor(
     private val store: ProfileStore,
     private val http: OkHttpClient,
+    @ApplicationContext private val context: Context,
 ) : ViewModel() {
 
     data class Message(val role: String, val text: String)
@@ -38,6 +48,8 @@ class ConversationDetailViewModel @Inject constructor(
         val messages: List<Message> = emptyList(),
         val loading: Boolean = true,
         val busy: Boolean = false,
+        val exporting: Boolean = false,
+        val saved: File? = null,
         val error: String? = null,
         val message: String? = null,
     )
@@ -101,8 +113,59 @@ class ConversationDetailViewModel @Inject constructor(
         }
     }
 
-    fun delete(onDeleted: () -> Unit) {
+    /** 单条导出走 JSONL 流：body 里放一个 `{user_id, cid}` 引用。 */
+    fun export() {
         val current = _state.value
+        if (current.exporting || current.cid.isBlank()) return
+        _state.update { it.copy(exporting = true, error = null) }
+        viewModelScope.launch {
+            val profile = ActiveConnection.profile(store)
+            if (profile == null) {
+                _state.update { it.copy(exporting = false, error = "还没有可用的连接") }
+                return@launch
+            }
+            val base = runCatching { AstrBaseUrl.parse(profile.baseUrl) }.getOrNull()
+            if (base == null) {
+                _state.update { it.copy(exporting = false, error = "连接地址无效") }
+                return@launch
+            }
+            val body = AstrClient.json.encodeToString(
+                JsonObject.serializer(),
+                buildJsonObject {
+                    put(
+                        "conversations",
+                        buildJsonArray {
+                            add(
+                                buildJsonObject {
+                                    put("user_id", JsonPrimitive(current.userId))
+                                    put("cid", JsonPrimitive(current.cid))
+                                },
+                            )
+                        },
+                    )
+                },
+            )
+            runCatching {
+                FileDownloader(PinnedTls.client(http, profile.certFingerprint))
+                    .downloadPost(
+                        base = base,
+                        headers = ActiveConnection.authHeaders(profile),
+                        path = "api/v1/conversations/export",
+                        body = body,
+                        directory = File(context.cacheDir, "exports"),
+                        filename = "conversation-${current.cid.take(8)}.jsonl",
+                    )
+            }.onSuccess { file ->
+                _state.update { it.copy(exporting = false, saved = file, message = "已导出") }
+            }.onFailure { error ->
+                _state.update { it.copy(exporting = false, error = error.message ?: "导出失败") }
+            }
+        }
+    }
+
+    fun dismissSaved() = _state.update { it.copy(saved = null) }
+
+    fun delete(onDeleted: () -> Unit) {        val current = _state.value
         if (current.busy) return
         _state.update { it.copy(busy = true, error = null) }
         viewModelScope.launch {

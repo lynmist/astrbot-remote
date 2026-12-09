@@ -1,21 +1,27 @@
 package app.lingyun.astrbot.remote.ui.logs
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.lingyun.astrbot.remote.core.api.LogEntry
 import app.lingyun.astrbot.remote.core.conn.ActiveConnection
 import app.lingyun.astrbot.remote.core.net.AstrBaseUrl
 import app.lingyun.astrbot.remote.core.net.AstrClient
+import app.lingyun.astrbot.remote.core.net.FileDownloader
 import app.lingyun.astrbot.remote.core.net.PinnedTls
 import app.lingyun.astrbot.remote.core.net.SseClient
 import app.lingyun.astrbot.remote.core.profile.ProfileStore
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
+import java.io.File
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
 import javax.inject.Inject
 
 /**
@@ -26,6 +32,7 @@ import javax.inject.Inject
 class LogsViewModel @Inject constructor(
     private val store: ProfileStore,
     private val http: OkHttpClient,
+    @ApplicationContext private val context: Context,
 ) : ViewModel() {
 
     data class UiState(
@@ -33,6 +40,10 @@ class LogsViewModel @Inject constructor(
         val loading: Boolean = true,
         val live: Boolean = false,
         val error: String? = null,
+        val exporting: Boolean = false,
+        val saved: File? = null,
+        val traceEnabled: Boolean? = null,
+        val traceBusy: Boolean = false,
     )
 
     private val _state = MutableStateFlow(UiState())
@@ -69,6 +80,69 @@ class LogsViewModel @Inject constructor(
 
     fun toggleLive() {
         if (_state.value.live) stopLive() else startLive()
+    }
+
+    /** 导出走 `GET /logs/export`，返回 ZIP；保存到 cache 后由界面分享。 */
+    fun exportLogs() {
+        if (_state.value.exporting) return
+        _state.update { it.copy(exporting = true, error = null) }
+        viewModelScope.launch {
+            val profile = ActiveConnection.profile(store)
+            if (profile == null || profile.jwt.isNullOrBlank()) {
+                _state.update { it.copy(exporting = false, error = "导出日志需要管理员会话") }
+                return@launch
+            }
+            val base = runCatching { AstrBaseUrl.parse(profile.baseUrl) }.getOrNull()
+            if (base == null) {
+                _state.update { it.copy(exporting = false, error = "连接地址无效") }
+                return@launch
+            }
+            val stamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss"))
+            runCatching {
+                FileDownloader(PinnedTls.client(http, profile.certFingerprint))
+                    .downloadGet(
+                        base = base,
+                        headers = ActiveConnection.authHeaders(profile),
+                        path = "api/v1/logs/export?redact=true",
+                        directory = File(context.cacheDir, "exports"),
+                        filename = "astrbot-logs-$stamp.zip",
+                    )
+            }.onSuccess { file ->
+                _state.update { it.copy(exporting = false, saved = file) }
+            }.onFailure { error ->
+                _state.update { it.copy(exporting = false, error = error.message ?: "导出失败") }
+            }
+        }
+    }
+
+    fun dismissSaved() = _state.update { it.copy(saved = null) }
+
+    fun refreshTraceSettings() {
+        viewModelScope.launch {
+            val api = ActiveConnection.api(store, http) ?: return@launch
+            val enabled = runCatching { api.traceSettings() }.getOrNull() ?: return@launch
+            _state.update { it.copy(traceEnabled = enabled) }
+        }
+    }
+
+    fun toggleTrace() {
+        val current = _state.value.traceEnabled ?: return
+        if (_state.value.traceBusy) return
+        val target = !current
+        _state.update { it.copy(traceBusy = true) }
+        viewModelScope.launch {
+            val api = ActiveConnection.api(store, http)
+            if (api == null) {
+                _state.update { it.copy(traceBusy = false, error = "还没有可用的连接") }
+                return@launch
+            }
+            try {
+                api.setTraceEnabled(target)
+                _state.update { it.copy(traceBusy = false, traceEnabled = target) }
+            } catch (e: Exception) {
+                _state.update { it.copy(traceBusy = false, error = e.message ?: "切换失败") }
+            }
+        }
     }
 
     fun stopLive() {

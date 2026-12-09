@@ -10,6 +10,7 @@ import app.lingyun.astrbot.remote.core.api.BackupTask
 import app.lingyun.astrbot.remote.core.conn.ActiveConnection
 import app.lingyun.astrbot.remote.core.net.AstrBaseUrl
 import app.lingyun.astrbot.remote.core.net.BackupDownloader
+import app.lingyun.astrbot.remote.core.net.FileUploader
 import app.lingyun.astrbot.remote.core.net.PinnedTls
 import app.lingyun.astrbot.remote.core.profile.ProfileStore
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -42,6 +43,7 @@ class BackupsViewModel @Inject constructor(
         val error: String? = null,
         val message: String? = null,
         val busy: String? = null,
+        val uploading: Boolean = false,
         val task: BackupTask? = null,
         val precheck: BackupPrecheck? = null,
         val precheckFile: String? = null,
@@ -192,6 +194,33 @@ class BackupsViewModel @Inject constructor(
     }
 
     fun dismissSaved() = _state.update { it.copy(saved = null) }
+
+    /** 直传 ZIP（`POST /backups/upload`），手机端备份一般不会超过单文件上限。 */
+    fun uploadZip(bytes: ByteArray, filename: String) {
+        if (_state.value.uploading) return
+        _state.update { it.copy(uploading = true, error = null, message = "正在上传 $filename…") }
+        viewModelScope.launch {
+            val profile = ActiveConnection.profile(store)
+            if (profile == null || profile.jwt.isNullOrBlank()) {
+                _state.update { it.copy(uploading = false, error = "上传备份需要管理员会话") }
+                return@launch
+            }
+            val base = runCatching { AstrBaseUrl.parse(profile.baseUrl) }.getOrNull()
+            if (base == null) {
+                _state.update { it.copy(uploading = false, error = "连接地址无效") }
+                return@launch
+            }
+            runCatching {
+                FileUploader(PinnedTls.client(http, profile.certFingerprint))
+                    .uploadBackup(base, ActiveConnection.authHeaders(profile), bytes, filename)
+            }.onSuccess { message ->
+                _state.update { it.copy(uploading = false, message = message) }
+                refresh()
+            }.onFailure { error ->
+                _state.update { it.copy(uploading = false, error = error.message ?: "上传失败") }
+            }
+        }
+    }
 
     private suspend fun followTask(api: AstrApi, taskId: String) {
         repeat(120) {

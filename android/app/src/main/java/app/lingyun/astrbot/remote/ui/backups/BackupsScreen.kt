@@ -1,6 +1,8 @@
 package app.lingyun.astrbot.remote.ui.backups
 
 import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -44,6 +46,19 @@ fun BackupsScreen(viewModel: BackupsViewModel = hiltViewModel()) {
     val context = LocalContext.current
     var renaming by remember { mutableStateOf<BackupItem?>(null) }
     var deleting by remember { mutableStateOf<BackupItem?>(null) }
+    val zipPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            val resolver = context.contentResolver
+            val bytes = runCatching { resolver.openInputStream(uri)?.use { it.readBytes() } }.getOrNull()
+            val rawName = uri.lastPathSegment?.substringAfterLast('/')?.substringAfterLast(':').orEmpty()
+            val filename = when {
+                rawName.isBlank() -> "backup.zip"
+                rawName.endsWith(".zip", ignoreCase = true) -> rawName
+                else -> "$rawName.zip"
+            }
+            if (bytes != null) viewModel.uploadZip(bytes, filename)
+        }
+    }
 
     LaunchedEffect(Unit) { viewModel.refresh() }
 
@@ -85,6 +100,9 @@ fun BackupsScreen(viewModel: BackupsViewModel = hiltViewModel()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("备份", style = MaterialTheme.typography.headlineLarge, color = colors.onBackground)
                 Spacer(Modifier.weight(1f))
+                TextButton(onClick = { zipPicker.launch("*/*") }, enabled = !state.uploading) {
+                    Text(if (state.uploading) "上传中…" else "上传", fontSize = 12.sp)
+                }
                 TextButton(onClick = { viewModel.create() }, enabled = state.busy == null) {
                     Text(if (state.busy == "create") "导出中…" else "新建备份", fontSize = 12.sp)
                 }

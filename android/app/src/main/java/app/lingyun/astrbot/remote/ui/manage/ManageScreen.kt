@@ -38,6 +38,7 @@ fun ManageScreen(
     onOpenConversations: () -> Unit,
     onOpenSystemConfig: () -> Unit,
     onOpenConfigProfiles: () -> Unit,
+    onOpenCommands: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
 
@@ -100,10 +101,12 @@ fun ManageScreen(
         HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.45f))
         ManageRow(index = "16", title = "配置档", subtitle = "新建、改名与删除", onClick = onOpenConfigProfiles)
         HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.45f))
+        ManageRow(index = "17", title = "命令", subtitle = "启停、别名与权限组", onClick = onOpenCommands)
+        HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.45f))
 
         Spacer(Modifier.height(20.dp))
         Text(
-            text = "更新、知识库、命令、会话管理会按 M5 的顺序接到这里，顺序固定，不再加层级。",
+            text = "知识库、会话管理会按 M5 的顺序接到这里，顺序固定，不再加层级。",
             fontSize = 10.5.sp,
             lineHeight = 16.sp,
             color = colors.onSurfaceVariant,

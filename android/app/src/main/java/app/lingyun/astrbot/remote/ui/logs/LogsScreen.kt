@@ -1,5 +1,6 @@
 package app.lingyun.astrbot.remote.ui.logs
 
+import android.content.Intent
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -19,9 +20,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.FileProvider
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.lingyun.astrbot.remote.core.api.LogEntry
@@ -33,8 +36,29 @@ import java.time.format.DateTimeFormatter
 fun LogsScreen(viewModel: LogsViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val colors = MaterialTheme.colorScheme
+    val context = LocalContext.current
 
-    LaunchedEffect(Unit) { viewModel.refresh() }
+    LaunchedEffect(Unit) {
+        viewModel.refresh()
+        viewModel.refreshTraceSettings()
+    }
+
+    // 导出完成后把 ZIP 交给系统分享面板。
+    val saved = state.saved
+    LaunchedEffect(saved) {
+        if (saved != null) {
+            runCatching {
+                val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", saved)
+                val intent = Intent(Intent.ACTION_SEND).apply {
+                    type = "application/zip"
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                context.startActivity(Intent.createChooser(intent, "导出日志"))
+            }
+            viewModel.dismissSaved()
+        }
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -57,13 +81,6 @@ fun LogsScreen(viewModel: LogsViewModel = hiltViewModel()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("日志", style = MaterialTheme.typography.headlineLarge, color = colors.onBackground)
                 Spacer(Modifier.weight(1f))
-                TextButton(onClick = { viewModel.toggleLive() }) {
-                    Text(
-                        text = if (state.live) "停止实时" else "实时",
-                        fontSize = 12.sp,
-                        color = if (state.live) colors.tertiary else colors.primary,
-                    )
-                }
                 TextButton(onClick = { viewModel.refresh() }) {
                     Text(if (state.loading) "刷新中" else "刷新", fontSize = 12.sp)
                 }
@@ -74,7 +91,37 @@ fun LogsScreen(viewModel: LogsViewModel = hiltViewModel()) {
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.onSurfaceVariant,
             )
-            Spacer(Modifier.height(18.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = { viewModel.toggleLive() }) {
+                    Text(
+                        text = if (state.live) "停止实时" else "实时",
+                        fontSize = 11.sp,
+                        color = if (state.live) colors.tertiary else colors.primary,
+                    )
+                }
+                TextButton(
+                    onClick = { viewModel.exportLogs() },
+                    enabled = !state.exporting,
+                ) {
+                    Text(if (state.exporting) "导出中…" else "导出 ZIP", fontSize = 11.sp)
+                }
+                TextButton(
+                    onClick = { viewModel.toggleTrace() },
+                    enabled = !state.traceBusy && state.traceEnabled != null,
+                ) {
+                    Text(
+                        text = when (state.traceEnabled) {
+                            true -> "TRACE 开"
+                            false -> "TRACE 关"
+                            null -> "TRACE —"
+                        },
+                        fontSize = 11.sp,
+                        fontFamily = FontFamily.Monospace,
+                        color = if (state.traceEnabled == true) colors.tertiary else colors.onSurfaceVariant,
+                    )
+                }
+            }
+            Spacer(Modifier.height(10.dp))
             HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.45f))
         }
 
