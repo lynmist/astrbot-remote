@@ -55,6 +55,8 @@ import app.lingyun.astrbot.remote.ui.backups.BackupsScreen
 import app.lingyun.astrbot.remote.ui.chat.ChatScreen
 import app.lingyun.astrbot.remote.ui.connections.ConnectionEditorScreen
 import app.lingyun.astrbot.remote.ui.connections.ConnectionsScreen
+import app.lingyun.astrbot.remote.ui.config.ConfigProfilesScreen
+import app.lingyun.astrbot.remote.ui.config.SystemConfigScreen
 import app.lingyun.astrbot.remote.ui.conversations.ConversationDetailScreen
 import app.lingyun.astrbot.remote.ui.conversations.ConversationsScreen
 import app.lingyun.astrbot.remote.ui.cron.CronScreen
@@ -96,6 +98,8 @@ fun AstrBotApp(
         current == "cron" ||
         current == "apikeys" ||
         current == "backups" ||
+        current == "system-config" ||
+        current == "config-profiles" ||
         current?.startsWith("conversation") == true ||
         current?.startsWith("connection") == true
 
@@ -156,6 +160,8 @@ fun AstrBotApp(
                     onOpenApiKeys = { nav.navigate("apikeys") },
                     onOpenBackups = { nav.navigate("backups") },
                     onOpenConversations = { nav.navigate("conversations") },
+                    onOpenSystemConfig = { nav.navigate("system-config") },
+                    onOpenConfigProfiles = { nav.navigate("config-profiles") },
                 )
             }
             composable("plugin-sources") { PluginSourcesScreen() }
@@ -168,6 +174,8 @@ fun AstrBotApp(
             composable("cron") { CronScreen() }
             composable("apikeys") { ApiKeysScreen() }
             composable("backups") { BackupsScreen() }
+            composable("system-config") { SystemConfigScreen() }
+            composable("config-profiles") { ConfigProfilesScreen() }
             composable("conversations") {
                 ConversationsScreen(
                     onOpen = { cid, uid -> nav.navigate("conversation?cid=$cid&uid=$uid") },

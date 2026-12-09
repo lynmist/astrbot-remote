@@ -758,6 +758,76 @@ class AstrApi(private val client: AstrClient) {
             scope = "data",
         )
     }
+
+    // ---- M5：系统配置与配置档（config scope；写入时整份 JSON 回传） ----
+
+    suspend fun systemConfig(): SystemConfigPayload = client.get(
+        path = "api/v1/system-config",
+        serializer = SystemConfigPayload.serializer(),
+        scope = "config",
+    )
+
+    /** body 就是整份 config 对象本身，不是 `{config: …}`。 */
+    suspend fun saveSystemConfig(config: JsonObject) {
+        client.put(
+            path = "api/v1/system-config",
+            body = AstrClient.json.encodeToString(JsonObject.serializer(), config),
+            serializer = JsonObject.serializer(),
+            scope = "config",
+        )
+    }
+
+    suspend fun configProfiles(): List<ChatConfig> = client.get(
+        path = "api/v1/config-profiles",
+        serializer = ChatConfigsPayload.serializer(),
+        scope = "config",
+    ).configs
+
+    suspend fun configProfile(configId: String): ConfigProfilePayload = client.get(
+        path = "api/v1/config-profiles/${pathSegment(configId)}",
+        serializer = ConfigProfilePayload.serializer(),
+        scope = "config",
+    )
+
+    suspend fun createConfigProfile(name: String): String = client.post(
+        path = "api/v1/config-profiles",
+        body = AstrClient.json.encodeToString(
+            JsonObject.serializer(),
+            buildJsonObject { put("name", JsonPrimitive(name)) },
+        ),
+        serializer = ConfigProfileCreated.serializer(),
+        scope = "config",
+    ).configId
+
+    suspend fun renameConfigProfile(configId: String, name: String) {
+        client.patch(
+            path = "api/v1/config-profiles/${pathSegment(configId)}",
+            body = AstrClient.json.encodeToString(
+                JsonObject.serializer(),
+                buildJsonObject { put("name", JsonPrimitive(name)) },
+            ),
+            serializer = JsonObject.serializer(),
+            scope = "config",
+        )
+    }
+
+    suspend fun deleteConfigProfile(configId: String) {
+        client.delete(
+            path = "api/v1/config-profiles/${pathSegment(configId)}",
+            serializer = JsonObject.serializer(),
+            scope = "config",
+        )
+    }
+
+    /** 配置档写入同样是整份 config 对象。 */
+    suspend fun saveConfigProfile(configId: String, config: JsonObject) {
+        client.put(
+            path = "api/v1/config-profiles/${pathSegment(configId)}",
+            body = AstrClient.json.encodeToString(JsonObject.serializer(), config),
+            serializer = JsonObject.serializer(),
+            scope = "config",
+        )
+    }
 }
 
 /** 备份文件名进 URL path，空格和中文都要编码。 */

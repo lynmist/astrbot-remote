@@ -537,6 +537,39 @@ class AstrApiTest {
     }
 
     @Test
+    fun `system config writes the raw config object`() {
+        server.enqueue(
+            json(
+                """
+                {"status":"ok","message":null,"data":{
+                  "config":{"timezone":"Asia/Shanghai","dashboard":{"ssl":{"enable":false}}},
+                  "metadata":{"system_group":{"name":"系统配置"}},
+                  "server_utc_time":"2026-12-09T14:00:00+00:00",
+                  "server_utc_offset_minutes":480
+                }}
+                """.trimIndent(),
+            ),
+        )
+        server.enqueue(json("""{"status":"ok","message":"保存成功~","data":{}}"""))
+
+        runBlocking {
+            val api = api()
+            val payload = api.systemConfig()
+            assertEquals("Asia/Shanghai", JsonTree.stringOf(payload.config["timezone"]))
+            assertEquals(1, payload.metadata?.size)
+            api.saveSystemConfig(payload.config)
+        }
+
+        assertEquals("/api/v1/system-config", server.takeRequest().path)
+        val put = server.takeRequest()
+        assertEquals("PUT", put.method)
+        assertEquals("/api/v1/system-config", put.path)
+        val body = put.body.readUtf8()
+        assertTrue(body.contains("\"timezone\":\"Asia/Shanghai\""))
+        assertFalse(body.contains("\"config\":{"))
+    }
+
+    @Test
     fun `plugin scope rejection keeps the scope for the locked screen`() {
         server.enqueue(json("""{"status":"error","message":"Insufficient API key scope"}""", code = 403))
 

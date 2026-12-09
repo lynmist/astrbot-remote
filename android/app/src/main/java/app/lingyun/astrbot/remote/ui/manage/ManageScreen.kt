@@ -36,6 +36,8 @@ fun ManageScreen(
     onOpenApiKeys: () -> Unit,
     onOpenBackups: () -> Unit,
     onOpenConversations: () -> Unit,
+    onOpenSystemConfig: () -> Unit,
+    onOpenConfigProfiles: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
 
@@ -94,10 +96,14 @@ fun ManageScreen(
         HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.45f))
         ManageRow(index = "14", title = "对话记录", subtitle = "平台历史库，按平台筛选与删除", onClick = onOpenConversations)
         HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.45f))
+        ManageRow(index = "15", title = "系统配置", subtitle = "整份 JSON 的查看与保存", onClick = onOpenSystemConfig)
+        HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.45f))
+        ManageRow(index = "16", title = "配置档", subtitle = "新建、改名与删除", onClick = onOpenConfigProfiles)
+        HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.45f))
 
         Spacer(Modifier.height(20.dp))
         Text(
-            text = "更新、备份、知识库、系统配置、命令、会话管理、对话记录会按 M5 的顺序接到这里，顺序固定，不再加层级。",
+            text = "更新、知识库、命令、会话管理会按 M5 的顺序接到这里，顺序固定，不再加层级。",
             fontSize = 10.5.sp,
             lineHeight = 16.sp,
             color = colors.onSurfaceVariant,
