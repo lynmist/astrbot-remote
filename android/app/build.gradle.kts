@@ -21,8 +21,13 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            // 卡顿的第一嫌疑是 debug 包：不跑 R8、不优化 dex，低端机上滚动会明显掉帧。
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            // 暂时沿用本机 debug keystore，保证 CI 产物可以直接装；
+            // 正式发布时在这里换成自己的 release keystore。
+            signingConfig = signingConfigs.getByName("debug")
         }
     }
 
