@@ -33,6 +33,8 @@ class SkillsViewModel @Inject constructor(
         val loading: Boolean = true,
         val error: String? = null,
         val toggling: Set<String> = emptySet(),
+        val deleting: String? = null,
+        val message: String? = null,
     )
 
     private val _state = MutableStateFlow(UiState())
@@ -102,6 +104,31 @@ class SkillsViewModel @Inject constructor(
                         error = e.message ?: "切换失败",
                     )
                 }
+            }
+        }
+    }
+
+    /** 删除 Skill；服务端按名字删，确认放界面。 */
+    fun delete(row: SkillRow) {
+        if (_state.value.deleting != null) return
+        _state.update { it.copy(deleting = row.name, error = null) }
+        viewModelScope.launch {
+            val api = ActiveConnection.api(store, http)
+            if (api == null) {
+                _state.update { it.copy(deleting = null, error = "还没有可用的连接") }
+                return@launch
+            }
+            try {
+                api.deleteSkill(row.name)
+                _state.update {
+                    it.copy(
+                        deleting = null,
+                        message = "已删除 ${row.name}",
+                        rows = it.rows.filterNot { skill -> skill.name == row.name },
+                    )
+                }
+            } catch (e: Exception) {
+                _state.update { it.copy(deleting = null, error = e.message ?: "删除失败") }
             }
         }
     }

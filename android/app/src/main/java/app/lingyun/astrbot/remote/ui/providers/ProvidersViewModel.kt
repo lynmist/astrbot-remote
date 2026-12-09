@@ -284,8 +284,33 @@ class ProvidersViewModel @Inject constructor(
         }
     }
 
-    fun test(provider: ProviderSummary) {
+    /** 删除模型条目本身（不是来源）；来源里的其它模型不受影响。 */
+    fun deleteProvider(provider: ProviderSummary) {
+        if (_detail.value.busyId != null) return
+        _detail.update { it.copy(busyId = provider.id, message = null) }
         viewModelScope.launch {
+            val api = ActiveConnection.api(store, http)
+            if (api == null) {
+                _detail.update { it.copy(busyId = null, message = "还没有可用的连接") }
+                return@launch
+            }
+            try {
+                api.deleteProvider(provider.id)
+                _detail.update {
+                    it.copy(
+                        busyId = null,
+                        providers = it.providers.filterNot { row -> row.id == provider.id },
+                        message = "已删除 ${provider.title}",
+                    )
+                }
+                refresh()
+            } catch (e: AstrException) {
+                _detail.update { it.copy(busyId = null, message = e.message ?: "删除失败") }
+            }
+        }
+    }
+
+    fun test(provider: ProviderSummary) {        viewModelScope.launch {
             _detail.update { it.copy(busyId = provider.id, message = "正在测试 ${provider.title}…") }
             val api = ActiveConnection.api(store, http) ?: return@launch
             val message = try {

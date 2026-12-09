@@ -166,6 +166,14 @@ class AstrApi(private val client: AstrClient) {
         )
     }
 
+    suspend fun deleteProvider(providerId: String) {
+        client.delete(
+            path = "api/v1/providers/by-id?provider_id=${queryParam(providerId)}",
+            serializer = JsonObject.serializer(),
+            scope = "provider",
+        )
+    }
+
     suspend fun setProviderEnabled(providerId: String, enabled: Boolean) {
         client.patch(
             path = "api/v1/providers/enabled",
@@ -394,6 +402,14 @@ class AstrApi(private val client: AstrClient) {
                     put("enabled", JsonPrimitive(enabled))
                 },
             ),
+            serializer = JsonObject.serializer(),
+            scope = "skill",
+        )
+    }
+
+    suspend fun deleteSkill(skillName: String) {
+        client.delete(
+            path = "api/v1/skills/by-name?skill_name=${queryParam(skillName)}",
             serializer = JsonObject.serializer(),
             scope = "skill",
         )

@@ -231,6 +231,12 @@ class ConnectionsViewModel @Inject constructor(
     }
 
     private suspend fun probe(profile: Profile): ProbeResult {
+        val now = System.currentTimeMillis()
+        if (shouldRenewEarly(profile, now)) {
+            lastRenewalAttempt[profile.id] = now
+            val renewed = runCatching { renewSession(profile) }.getOrNull()
+            if (renewed != null) return runProbe(renewed)
+        }
         val first = runProbe(profile)
         if (!shouldRenew(profile, first)) return first
         lastRenewalAttempt[profile.id] = System.currentTimeMillis()
@@ -246,6 +252,15 @@ class ConnectionsViewModel @Inject constructor(
         if (!result.reachable || result.authorized) return false
         if (profile.adminUsername.isNullOrBlank() || profile.adminPassword.isNullOrBlank()) return false
         return System.currentTimeMillis() - (lastRenewalAttempt[profile.id] ?: 0L) > RENEW_INTERVAL_MS
+    }
+
+    /** JWT 快过期时主动续一次，别等到请求 401 再重登。 */
+    private fun shouldRenewEarly(profile: Profile, now: Long): Boolean {
+        if (!profile.hasAdmin) return false
+        val expiresAt = profile.jwtExpiresAt ?: return false
+        if (profile.adminUsername.isNullOrBlank() || profile.adminPassword.isNullOrBlank()) return false
+        if (now < expiresAt - RENEW_AHEAD_MS) return false
+        return now - (lastRenewalAttempt[profile.id] ?: 0L) > RENEW_INTERVAL_MS
     }
 
     private suspend fun renewSession(profile: Profile): Profile {
@@ -305,6 +320,7 @@ class ConnectionsViewModel @Inject constructor(
     private companion object {
         const val JWT_TTL_MS = 7L * 24 * 60 * 60 * 1000
         const val RENEW_INTERVAL_MS = 60_000L
+        const val RENEW_AHEAD_MS = 60L * 60 * 1000
         const val CAPABILITY_TTL_MS = 5 * 60 * 1000L
     }
 }

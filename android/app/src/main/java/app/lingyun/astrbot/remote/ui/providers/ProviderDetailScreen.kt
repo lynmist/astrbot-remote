@@ -43,6 +43,7 @@ fun ProviderDetailScreen(
     val detail by viewModel.detail.collectAsStateWithLifecycle()
     val colors = MaterialTheme.colorScheme
     var confirmDelete by remember { mutableStateOf(false) }
+    var pendingProviderDelete by remember { mutableStateOf<ProviderSummary?>(null) }
 
     LaunchedEffect(sourceId) { viewModel.select(sourceId) }
 
@@ -174,6 +175,7 @@ fun ProviderDetailScreen(
                     busy = detail.busyId == provider.id,
                     onToggle = { enabled -> viewModel.toggle(provider, enabled) },
                     onTest = { viewModel.test(provider) },
+                    onDelete = { pendingProviderDelete = provider },
                 )
             }
         }
@@ -222,6 +224,23 @@ fun ProviderDetailScreen(
             },
         )
     }
+
+    pendingProviderDelete?.let { provider ->
+        AlertDialog(
+            onDismissRequest = { pendingProviderDelete = null },
+            title = { Text("删除模型条目？") },
+            text = { Text("${provider.title} 会从来源里移除；来源本身和其它模型不受影响。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingProviderDelete = null
+                    viewModel.deleteProvider(provider)
+                }) { Text("删除") }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingProviderDelete = null }) { Text("取消") }
+            },
+        )
+    }
 }
 
 @Composable
@@ -251,6 +270,7 @@ private fun ProviderRow(
     busy: Boolean,
     onToggle: (Boolean) -> Unit,
     onTest: () -> Unit,
+    onDelete: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     Column {
@@ -276,6 +296,9 @@ private fun ProviderRow(
             }
             TextButton(onClick = onTest, enabled = !busy) {
                 Text(text = if (busy) "测试中" else "测试", fontSize = 11.sp)
+            }
+            TextButton(onClick = onDelete, enabled = !busy) {
+                Text(text = "删除", fontSize = 11.sp, color = colors.error)
             }
             Switch(
                 checked = provider.enable,
