@@ -129,32 +129,11 @@ fun ChatScreen(
                         loadImage = viewModel::image,
                     )
                 }
-                if (state.streaming.isNotBlank()) {
-                    item {
-                        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp)) {
-                            Text(
-                                text = "Bot · 生成中",
-                                fontSize = 10.sp,
-                                fontFamily = FontFamily.Monospace,
-                                color = colors.onSurfaceVariant,
-                            )
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                text = state.streaming,
-                                fontSize = 14.sp,
-                                lineHeight = 21.sp,
-                                color = colors.onBackground,
-                            )
-                            if (state.streamingTools.isNotEmpty()) {
-                                Spacer(Modifier.height(4.dp))
-                                Text(
-                                    text = "工具 · ${state.streamingTools.joinToString(", ")}",
-                                    fontSize = 10.sp,
-                                    fontFamily = FontFamily.Monospace,
-                                    color = colors.onSurfaceVariant,
-                                )
-                            }
-                        }
+                item {
+                    // 流式状态单独订阅：刷 token 时只重组这一块，不动消息列表。
+                    val stream by viewModel.stream.collectAsStateWithLifecycle()
+                    if (stream.text.isNotBlank()) {
+                        StreamingBlock(stream)
                     }
                 }
                 item { Spacer(Modifier.height(16.dp)) }
@@ -408,6 +387,35 @@ fun ChatScreen(
             },
             dismissButton = { TextButton(onClick = { deleting = null }) { Text("取消") } },
         )
+    }
+}
+
+@Composable
+private fun StreamingBlock(stream: ChatViewModel.StreamState) {
+    val colors = MaterialTheme.colorScheme
+    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp)) {
+        Text(
+            text = "Bot · 生成中",
+            fontSize = 10.sp,
+            fontFamily = FontFamily.Monospace,
+            color = colors.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = stream.text,
+            fontSize = 14.sp,
+            lineHeight = 21.sp,
+            color = colors.onBackground,
+        )
+        if (stream.tools.isNotEmpty()) {
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = "工具 · ${stream.tools.joinToString(", ")}",
+                fontSize = 10.sp,
+                fontFamily = FontFamily.Monospace,
+                color = colors.onSurfaceVariant,
+            )
+        }
     }
 }
 

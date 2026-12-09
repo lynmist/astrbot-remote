@@ -60,6 +60,14 @@ class ChatViewModel @Inject constructor(
         val attachments: List<UiAttachment> = emptyList(),
     )
 
+    /** 流式输出单独一条 StateFlow：刷 token 时不让消息列表跟着重组。 */
+    @Immutable
+    data class StreamState(
+        val text: String = "",
+        val reasoning: String = "",
+        val tools: List<String> = emptyList(),
+    )
+
     data class UiState(
         val sessions: List<ChatSession> = emptyList(),
         val activeSession: ChatSession? = null,
@@ -69,9 +77,6 @@ class ChatViewModel @Inject constructor(
         val error: String? = null,
         val draft: String = "",
         val sending: Boolean = false,
-        val streaming: String = "",
-        val streamingReasoning: String = "",
-        val streamingTools: List<String> = emptyList(),
         val quote: UiMessage? = null,
         val attachment: Attachment? = null,
         val uploading: Boolean = false,
@@ -87,6 +92,9 @@ class ChatViewModel @Inject constructor(
 
     private val _state = MutableStateFlow(UiState())
     val state: StateFlow<UiState> = _state
+
+    private val _stream = MutableStateFlow(StreamState())
+    val stream: StateFlow<StreamState> = _stream
 
     private val images = AttachmentImages()
 
@@ -249,13 +257,11 @@ class ChatViewModel @Inject constructor(
         val session = current.activeSession ?: return
         if (text.isEmpty() || current.sending) return
 
+        _stream.value = StreamState()
         _state.update {
             it.copy(
                 draft = "",
                 sending = true,
-                streaming = "",
-                streamingReasoning = "",
-                streamingTools = emptyList(),
                 quote = null,
                 attachment = null,
                 error = null,
@@ -320,13 +326,11 @@ class ChatViewModel @Inject constructor(
                 val now = System.currentTimeMillis()
                 if (!force && now - lastFlush < STREAM_FLUSH_MS) return
                 lastFlush = now
-                _state.update {
-                    it.copy(
-                        streaming = streamText.toString(),
-                        streamingReasoning = streamReasoning.toString(),
-                        streamingTools = streamTools.toList(),
-                    )
-                }
+                _stream.value = StreamState(
+                    text = streamText.toString(),
+                    reasoning = streamReasoning.toString(),
+                    tools = streamTools.toList(),
+                )
             }
 
             try {
@@ -388,14 +392,8 @@ class ChatViewModel @Inject constructor(
                                     )
                                 }
                             }
-                            _state.update {
-                                it.copy(
-                                    sending = false,
-                                    streaming = "",
-                                    streamingReasoning = "",
-                                    streamingTools = emptyList(),
-                                )
-                            }
+                            _state.update { it.copy(sending = false) }
+                            _stream.value = StreamState()
                         }
 
                         "error" -> {
@@ -418,11 +416,14 @@ class ChatViewModel @Inject constructor(
                                 val type = JsonTree.stringOf(frame["type"])
                                 val chain = JsonTree.stringOf(frame["chain_type"])
                                 when {
-                                    type == "plain" && chain != "reasoning" ->
-                                        _state.update { s -> s.copy(streaming = s.streaming + JsonTree.stringOf(frame["data"])) }
+                                    type == "plain" && chain != "reasoning" -> {
+                                        streamText.append(JsonTree.stringOf(frame["data"]))
+                                        flush(force = false)
+                                    }
 
                                     type == "end" -> {
-                                        val reply = _state.value.streaming
+                                        flush(force = true)
+                                        val reply = streamText.toString()
                                         if (reply.isNotBlank()) {
                                             _state.update { s ->
                                                 s.copy(
@@ -437,7 +438,8 @@ class ChatViewModel @Inject constructor(
                                                 )
                                             }
                                         }
-                                        _state.update { s -> s.copy(sending = false, streaming = "") }
+                                        _state.update { s -> s.copy(sending = false) }
+                                        _stream.value = StreamState()
                                     }
                                 }
                             }
