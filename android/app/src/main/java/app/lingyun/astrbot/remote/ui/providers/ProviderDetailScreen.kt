@@ -1,5 +1,6 @@
 package app.lingyun.astrbot.remote.ui.providers
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -153,18 +154,24 @@ fun ProviderDetailScreen(
             Spacer(Modifier.height(16.dp))
         }
 
-        Text(
-            text = "模型",
-            fontSize = 10.sp,
-            letterSpacing = 1.6.sp,
-            fontFamily = FontFamily.Monospace,
-            color = colors.onSurfaceVariant,
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = "模型",
+                fontSize = 10.sp,
+                letterSpacing = 1.6.sp,
+                fontFamily = FontFamily.Monospace,
+                color = colors.onSurfaceVariant,
+            )
+            Spacer(Modifier.weight(1f))
+            TextButton(onClick = { viewModel.openCreateProvider() }, enabled = !detail.savingProvider) {
+                Text("添加模型", fontSize = 12.sp)
+            }
+        }
         Spacer(Modifier.height(8.dp))
 
         if (detail.providers.isEmpty()) {
             Text(
-                text = if (detail.loading) "读取中…" else "这个来源下还没有模型。",
+                text = if (detail.loading) "读取中…" else "这个来源下还没有模型。点「添加模型」新建。",
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.onSurfaceVariant,
             )
@@ -174,6 +181,7 @@ fun ProviderDetailScreen(
                     provider = provider,
                     busy = detail.busyId == provider.id,
                     onToggle = { enabled -> viewModel.toggle(provider, enabled) },
+                    onEdit = { viewModel.openEditProvider(provider) },
                     onTest = { viewModel.test(provider) },
                     onDelete = { pendingProviderDelete = provider },
                 )
@@ -241,6 +249,53 @@ fun ProviderDetailScreen(
             },
         )
     }
+
+    detail.providerForm?.let { form ->
+        AlertDialog(
+            onDismissRequest = { if (!detail.savingProvider) viewModel.dismissProviderForm() },
+            title = { Text(if (form.originalId == null) "新增模型" else "编辑模型") },
+            text = {
+                Column {
+                    OutlinedTextField(
+                        value = form.model,
+                        onValueChange = viewModel::updateProviderFormModel,
+                        label = { Text("模型名（model）") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = "启用",
+                            fontSize = 12.sp,
+                            color = colors.onBackground,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Switch(
+                            checked = form.enabled,
+                            onCheckedChange = viewModel::updateProviderFormEnabled,
+                        )
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = "条目标题固定写成 ${detail.sourceId}/${form.model.ifBlank { "模型名" }}；" +
+                            "编辑只回写 id / model / enable，其余字段原样保留。",
+                        fontSize = 10.sp,
+                        lineHeight = 14.sp,
+                        color = colors.onSurfaceVariant,
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { viewModel.saveProviderForm() }, enabled = !detail.savingProvider) {
+                    Text(if (detail.savingProvider) "保存中…" else "保存")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { viewModel.dismissProviderForm() }) { Text("取消") }
+            },
+        )
+    }
 }
 
 @Composable
@@ -269,6 +324,7 @@ private fun ProviderRow(
     provider: ProviderSummary,
     busy: Boolean,
     onToggle: (Boolean) -> Unit,
+    onEdit: () -> Unit,
     onTest: () -> Unit,
     onDelete: () -> Unit,
 ) {
@@ -280,7 +336,11 @@ private fun ProviderRow(
                 .padding(vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(modifier = Modifier.weight(1f)) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .clickable(onClick = onEdit),
+            ) {
                 Text(
                     text = provider.title,
                     fontSize = 14.sp,

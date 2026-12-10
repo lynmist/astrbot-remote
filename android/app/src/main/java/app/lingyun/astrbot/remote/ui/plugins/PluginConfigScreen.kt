@@ -109,6 +109,14 @@ fun PluginConfigScreen(
             }
 
             item {
+                if (state.configMissing) {
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        "服务端没有返回现有配置，保存会把配置清空，已禁止本次保存。",
+                        fontSize = 11.sp,
+                        color = colors.error,
+                    )
+                }
                 state.error?.let {
                     Spacer(Modifier.height(10.dp))
                     Text(it, fontSize = 11.sp, color = colors.error)

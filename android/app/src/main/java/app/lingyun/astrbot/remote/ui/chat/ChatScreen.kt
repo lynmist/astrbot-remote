@@ -12,9 +12,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -27,6 +29,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -41,6 +44,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.lingyun.astrbot.remote.ui.common.readUriBytes
+import kotlinx.coroutines.launch
 
 @Composable
 fun ChatScreen(
@@ -56,18 +61,29 @@ fun ChatScreen(
     var renaming by remember { mutableStateOf<app.lingyun.astrbot.remote.core.api.ChatSession?>(null) }
     var deleting by remember { mutableStateOf<app.lingyun.astrbot.remote.core.api.ChatSession?>(null) }
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val listState = rememberLazyListState()
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
-            val resolver = context.contentResolver
-            val bytes = runCatching { resolver.openInputStream(uri)?.use { it.readBytes() } }.getOrNull()
-            val name = uri.lastPathSegment?.substringAfterLast('/') ?: "upload"
-            if (bytes != null) viewModel.attach(bytes, name, resolver.getType(uri))
+            scope.launch {
+                val bytes = readUriBytes(context, uri) ?: return@launch
+                val name = uri.lastPathSegment?.substringAfterLast('/') ?: "upload"
+                val mime = runCatching { context.contentResolver.getType(uri) }.getOrNull()
+                viewModel.attach(bytes, name, mime)
+            }
         }
     }
 
     LaunchedEffect(Unit) { viewModel.load() }
 
-    Column(modifier = Modifier.fillMaxSize()) {
+    // 新消息要多滚一次，否则长会话里回复会停在屏幕外面。
+    LaunchedEffect(state.messages.size, state.activeSession?.id) {
+        if (state.messages.isNotEmpty()) {
+            listState.animateScrollToItem(state.messages.lastIndex)
+        }
+    }
+
+    Column(modifier = Modifier.fillMaxSize().imePadding()) {
         Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 24.dp)) {
             Text(
                 text = "CHAT",
@@ -121,7 +137,7 @@ fun ChatScreen(
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
             )
 
-            else -> LazyColumn(modifier = Modifier.weight(1f)) {
+            else -> LazyColumn(state = listState, modifier = Modifier.weight(1f)) {
                 items(items = state.messages, key = { it.id }) { message ->
                     MessageRow(
                         message = message,
@@ -134,6 +150,13 @@ fun ChatScreen(
                     val stream by viewModel.stream.collectAsStateWithLifecycle()
                     if (stream.text.isNotBlank()) {
                         StreamingBlock(stream)
+                    }
+                    // 流式文字变长时跟着滚到底部；用即时滚动，避免每个 token 都打断动画。
+                    LaunchedEffect(stream.text.length) {
+                        val last = listState.layoutInfo.totalItemsCount - 1
+                        if (stream.text.isNotBlank() && last >= 0) {
+                            listState.scrollToItem(last)
+                        }
                     }
                 }
                 item { Spacer(Modifier.height(16.dp)) }

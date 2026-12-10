@@ -12,6 +12,7 @@ data class Capability(
     val chat: Boolean = false,
     val mcp: Boolean = false,
     val skill: Boolean = false,
+    val file: Boolean = false,
 )
 
 data class ProbeResult(
@@ -71,7 +72,25 @@ object ConnectionProbe {
         chat = access { api.chatConfigs() } == Access.GRANTED,
         mcp = access { api.mcpServersRaw() } == Access.GRANTED,
         skill = access { api.skillsRaw() } == Access.GRANTED,
+        file = fileAccess(api) == Access.GRANTED,
     )
+
+    /**
+     * `GET /files/{id}` 对不存在的附件回 `status:error`（HTTP 200）。
+     * 走到业务错误说明 scope 已经通过，只有 401/403 才是真没权限。
+     */
+    private suspend fun fileAccess(api: AstrApi): Access = try {
+        api.fileScopeProbe()
+        Access.GRANTED
+    } catch (e: AstrException.Unauthorized) {
+        Access.REJECTED
+    } catch (e: AstrException.Forbidden) {
+        Access.LOCKED
+    } catch (e: AstrException.ApiError) {
+        Access.GRANTED
+    } catch (e: AstrException) {
+        Access.LOCKED
+    }
 
     private suspend fun access(block: suspend () -> Unit): Access = try {
         block()

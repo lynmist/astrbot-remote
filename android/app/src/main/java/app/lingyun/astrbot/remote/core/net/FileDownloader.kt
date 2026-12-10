@@ -8,7 +8,6 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.File
-import java.io.IOException
 
 /**
  * 裸文件出口：日志导出是 ZIP、对话导出是 JSONL，都是 `StreamingResponse` / `FileResponse`，
@@ -53,22 +52,9 @@ class FileDownloader(private val http: OkHttpClient) {
         base.resolve(path.removePrefix("/")) ?: throw AstrException.InvalidBaseUrl("$base 无法拼出 $path")
 
     private fun execute(request: Request, directory: File, filename: String): File {
-        val response = try {
-            http.newCall(request).execute()
-        } catch (e: IOException) {
-            throw AstrException.Network(e)
-        }
-        response.use {
-            if (!it.isSuccessful) {
-                throw AstrException.HttpFailure(it.code, "下载失败：HTTP ${it.code}")
-            }
-            val body = it.body ?: throw AstrException.Decode(IllegalStateException("下载返回为空"))
-            directory.mkdirs()
-            val target = File(directory, filename)
-            body.byteStream().use { input ->
-                target.outputStream().use { output -> input.copyTo(output) }
-            }
-            return target
+        Downloads.execute(http, request).use { response ->
+            val body = response.body ?: throw AstrException.Decode(IllegalStateException("下载返回为空"))
+            return Downloads.write(body, directory, filename)
         }
     }
 

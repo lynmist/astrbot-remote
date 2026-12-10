@@ -46,6 +46,21 @@ class FileUploader(private val http: OkHttpClient) {
         (payload["message"] as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() } ?: "安装成功"
     }
 
+    /** Skill ZIP 安装：`POST /skills`，字段名 `file`，服务端只接受 .zip，返回安装后的名字。 */
+    suspend fun uploadSkillZip(
+        baseUrl: HttpUrl,
+        headers: Map<String, String>,
+        bytes: ByteArray,
+        filename: String,
+    ): String = withContext(Dispatchers.IO) {
+        val payload = post(baseUrl, headers, "api/v1/skills", bytes, filename, "application/zip", "skill")
+        (payload["data"] as? JsonObject)
+            ?.get("name")
+            ?.let { (it as? JsonPrimitive)?.content }
+            ?.takeIf { it.isNotBlank() }
+            ?: "安装完成"
+    }
+
     /** 备份直传（`POST /backups/upload`，multipart 字段也是 file）。 */
     suspend fun uploadBackup(
         baseUrl: HttpUrl,
@@ -102,7 +117,8 @@ class FileUploader(private val http: OkHttpClient) {
             .build()
 
         val response = try {
-            http.newCall(request).execute()
+            // 附件/插件/Skill 包都可能超过默认 30 秒的 callTimeout，上传单独放宽。
+            Downloads.uploadClient(http).newCall(request).execute()
         } catch (e: IOException) {
             throw AstrException.Network(e)
         }

@@ -22,13 +22,27 @@ data class FieldSpec(
     val children: List<FieldSpec>,
     val rangeHint: String?,
     val unsupported: Boolean,
+    /** `_special` 原文（select_provider / umo / sender_id …），没写就是 null。 */
+    val special: String? = null,
+    /** 选择器候选，ViewModel 拿到 schema 后再填，所以不参与 parse。 */
+    val candidates: List<PickerOption> = emptyList(),
 ) {
     fun visibleIn(parent: JsonObject): Boolean =
         condition.all { (key, expected) -> parent[key] == expected }
 
     fun labelOf(index: Int): String =
         labels.getOrNull(index) ?: options.getOrNull(index) ?: ""
+
+    /** 递归取出自己和所有子字段，用来判断页面里出现了哪些 `_special`。 */
+    fun flatten(): List<FieldSpec> = listOf(this) + children.flatMap { it.flatten() }
 }
+
+/** 选择器的一项：value 写回配置，label 给用户看，kind 只用于按能力过滤提供商。 */
+data class PickerOption(
+    val value: String,
+    val label: String,
+    val kind: String? = null,
+)
 
 object FieldSpecs {
 
@@ -64,6 +78,7 @@ object FieldSpecs {
                 children = children,
                 rangeHint = sliderHint(meta["slider"] as? JsonObject),
                 unsupported = type in unsupportedTypes,
+                special = JsonTree.stringOf(meta["_special"]).takeIf { it.isNotBlank() },
             )
         }
         return result

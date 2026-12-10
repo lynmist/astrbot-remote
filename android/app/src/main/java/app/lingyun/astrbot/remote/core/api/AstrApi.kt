@@ -1,6 +1,7 @@
 package app.lingyun.astrbot.remote.core.api
 
 import app.lingyun.astrbot.remote.core.net.AstrClient
+import app.lingyun.astrbot.remote.core.net.AstrException
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -169,6 +170,46 @@ class AstrApi(private val client: AstrClient) {
     suspend fun deleteProvider(providerId: String) {
         client.delete(
             path = "api/v1/providers/by-id?provider_id=${queryParam(providerId)}",
+            serializer = JsonObject.serializer(),
+            scope = "provider",
+        )
+    }
+
+    /** 模型条目详情（不合并来源字段），编辑时整份回写，避免把来源的 key 抄进条目。 */
+    suspend fun providerConfig(providerId: String): JsonObject {
+        val payload = client.get(
+            path = "api/v1/providers/by-id?provider_id=${queryParam(providerId)}",
+            serializer = JsonObject.serializer(),
+            scope = "provider",
+        )
+        return payload["provider"] as? JsonObject
+            ?: throw AstrException.Decode(IllegalStateException("providers/by-id 缺少 provider"))
+    }
+
+    /** 新建模型条目：body 是 `{config:{…}}`，id 形如 `source/model`。 */
+    suspend fun createProvider(config: JsonObject) {
+        client.post(
+            path = "api/v1/providers",
+            body = AstrClient.json.encodeToString(
+                JsonObject.serializer(),
+                buildJsonObject { put("config", config) },
+            ),
+            serializer = JsonObject.serializer(),
+            scope = "provider",
+        )
+    }
+
+    /** 更新模型条目：按旧 id 定位，config 里给新 id 才是改名。 */
+    suspend fun updateProvider(providerId: String, config: JsonObject) {
+        client.put(
+            path = "api/v1/providers/by-id",
+            body = AstrClient.json.encodeToString(
+                JsonObject.serializer(),
+                buildJsonObject {
+                    put("provider_id", JsonPrimitive(providerId))
+                    put("config", config)
+                },
+            ),
             serializer = JsonObject.serializer(),
             scope = "provider",
         )
@@ -444,6 +485,41 @@ class AstrApi(private val client: AstrClient) {
         scope = "persona",
     )
 
+    /** 完整文件夹树：只有这个接口能拿到子文件夹。 */
+    suspend fun personaFolderTree(): List<PersonaFolder> = client.get(
+        path = "api/v1/personas/tree",
+        serializer = ListSerializer(PersonaFolder.serializer()),
+        scope = "persona",
+    )
+
+    /** 拖拽/上下移最后都走这里：一次提交完整的 sort_order 列表。 */
+    suspend fun reorderPersonas(items: List<PersonaSortItem>) {
+        client.post(
+            path = "api/v1/personas/reorder",
+            body = AstrClient.json.encodeToString(
+                JsonObject.serializer(),
+                buildJsonObject {
+                    put(
+                        "items",
+                        buildJsonArray {
+                            items.forEach { item ->
+                                add(
+                                    buildJsonObject {
+                                        put("id", JsonPrimitive(item.id))
+                                        put("type", JsonPrimitive(item.type))
+                                        put("sort_order", JsonPrimitive(item.sortOrder))
+                                    },
+                                )
+                            }
+                        },
+                    )
+                },
+            ),
+            serializer = JsonObject.serializer(),
+            scope = "persona",
+        )
+    }
+
     /** `folder_id` 传 null 表示移回未分组。 */
     suspend fun movePersona(personaId: String, folderId: String?) {
         client.post(
@@ -460,12 +536,15 @@ class AstrApi(private val client: AstrClient) {
         )
     }
 
-    suspend fun createPersonaFolder(name: String) {
+    suspend fun createPersonaFolder(name: String, parentId: String? = null) {
         client.post(
             path = "api/v1/persona-folders",
             body = AstrClient.json.encodeToString(
                 JsonObject.serializer(),
-                buildJsonObject { put("name", JsonPrimitive(name)) },
+                buildJsonObject {
+                    put("name", JsonPrimitive(name))
+                    parentId?.takeIf { it.isNotBlank() }?.let { put("parent_id", JsonPrimitive(it)) }
+                },
             ),
             serializer = JsonObject.serializer(),
             scope = "persona",
@@ -645,7 +724,30 @@ class AstrApi(private val client: AstrClient) {
         )
     }
 
+    /** 只用来探测 `file` scope：随便取一个不存在的附件 id，403 才是没权限。 */
+    suspend fun fileScopeProbe() {
+        client.get(
+            path = "api/v1/files/__probe__",
+            serializer = JsonObject.serializer(),
+            scope = "file",
+        )
+    }
+
     // ---- M5：会话规则与分组（data scope） ----
+
+    /** 插件配置 `_special: umo` 的候选：最近活跃的会话。 */
+    suspend fun activeUmos(): ActiveUmosPayload = client.get(
+        path = "api/v1/sessions/active-umos",
+        serializer = ActiveUmosPayload.serializer(),
+        scope = "data",
+    )
+
+    /** 插件配置 `_special: sender_id` 的候选，先取最近 50 条。 */
+    suspend fun sessionSenders(limit: Int = 50): List<SessionSender> = client.get(
+        path = "api/v1/sessions/senders?limit=$limit&page=1",
+        serializer = SessionSendersPayload.serializer(),
+        scope = "data",
+    ).senders
 
     suspend fun sessionRules(page: Int = 1, pageSize: Int = 50, search: String? = null): SessionRulesPayload {
         val query = buildString {

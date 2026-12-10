@@ -273,12 +273,13 @@ class ConnectionsViewModel @Inject constructor(
             username = profile.adminUsername!!,
             password = profile.adminPassword!!,
         )
-        val renewed = profile.copy(
-            jwt = session.token,
-            jwtExpiresAt = System.currentTimeMillis() + JWT_TTL_MS,
-        )
-        store.upsert(renewed)
-        return renewed
+        // 只改 jwt 两个字段，不用旧快照整条覆盖：登录期间用户可能刚改过地址或 Key。
+        return store.update(profile.id) { current ->
+            current.copy(
+                jwt = session.token,
+                jwtExpiresAt = System.currentTimeMillis() + JWT_TTL_MS,
+            )
+        } ?: profile
     }
 
     private suspend fun runProbe(profile: Profile): ProbeResult = try {

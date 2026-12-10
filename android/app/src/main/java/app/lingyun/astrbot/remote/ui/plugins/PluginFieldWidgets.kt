@@ -9,10 +9,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -58,18 +60,24 @@ internal fun FieldView(
 
         "bool" -> BoolField(spec, JsonTree.booleanOf(value), path, onSet)
 
-        "string", "text" -> if (spec.options.isNotEmpty()) {
-            ChoiceField(spec, JsonTree.stringsOf(value), multi = false, path = path, onSet = onSet)
-        } else {
-            StringField(spec, JsonTree.stringOf(value), path, multiline = spec.type == "text", onSet = onSet)
+        "string", "text" -> when {
+            spec.candidates.isNotEmpty() ->
+                SpecialField(spec, JsonTree.stringsOf(value), multi = false, path = path, onSet = onSet)
+            spec.options.isNotEmpty() ->
+                ChoiceField(spec, JsonTree.stringsOf(value), multi = false, path = path, onSet = onSet)
+            else ->
+                StringField(spec, JsonTree.stringOf(value), path, multiline = spec.type == "text", onSet = onSet)
         }
 
         "int", "float" -> NumberField(spec, JsonTree.numberOf(value), path, onSet)
 
-        "list" -> if (spec.options.isNotEmpty()) {
-            ChoiceField(spec, JsonTree.stringsOf(value), multi = true, path = path, onSet = onSet)
-        } else {
-            FreeListField(spec, JsonTree.stringsOf(value), path, onSet)
+        "list" -> when {
+            spec.candidates.isNotEmpty() ->
+                SpecialField(spec, JsonTree.stringsOf(value), multi = true, path = path, onSet = onSet)
+            spec.options.isNotEmpty() ->
+                ChoiceField(spec, JsonTree.stringsOf(value), multi = true, path = path, onSet = onSet)
+            else ->
+                FreeListField(spec, JsonTree.stringsOf(value), path, onSet)
         }
 
         "dict", "template_list" -> JsonField(spec, value, path, onSet)
@@ -199,6 +207,86 @@ internal fun ChoiceField(
                 }
             }
         }
+    }
+}
+
+/**
+ * `_special` 字段的选择器：候选由 ViewModel 预先加载（提供商 / UMO / 发送者）。
+ * 多选（type == list）不关弹窗，单选点一条就写回并关闭。
+ */
+@Composable
+internal fun SpecialField(
+    spec: FieldSpec,
+    selected: List<String>,
+    multi: Boolean,
+    path: List<String>,
+    onSet: (List<String>, JsonElement) -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    var open by remember { mutableStateOf(false) }
+
+    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+        Text(spec.title, fontSize = 13.sp, color = colors.onBackground)
+        FieldHint(spec)
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = selected.joinToString(", ").ifBlank { "未选择" },
+            fontSize = 11.sp,
+            fontFamily = FontFamily.Monospace,
+            color = colors.onSurfaceVariant,
+        )
+        TextButton(onClick = { open = true }) { Text("选择", fontSize = 12.sp) }
+    }
+
+    if (open) {
+        AlertDialog(
+            onDismissRequest = { open = false },
+            title = { Text(spec.title) },
+            text = {
+                LazyColumn(Modifier.heightIn(max = 320.dp)) {
+                    item {
+                        TextButton(onClick = {
+                            onSet(path, if (multi) buildJsonArray { } else JsonPrimitive(""))
+                            if (!multi) open = false
+                        }) { Text("清空", fontSize = 12.sp, color = colors.error) }
+                    }
+                    items(items = spec.candidates, key = { it.value }) { option ->
+                        val isOn = option.value in selected
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    val next = if (multi) {
+                                        if (isOn) selected - option.value else selected + option.value
+                                    } else {
+                                        listOf(option.value)
+                                    }
+                                    onSet(
+                                        path,
+                                        if (multi) {
+                                            buildJsonArray { next.forEach { add(JsonPrimitive(it)) } }
+                                        } else {
+                                            JsonPrimitive(next.first())
+                                        },
+                                    )
+                                    if (!multi) open = false
+                                }
+                                .padding(vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = option.label,
+                                fontSize = 12.sp,
+                                color = if (isOn) colors.onBackground else colors.onSurfaceVariant,
+                                modifier = Modifier.weight(1f),
+                            )
+                            if (isOn) Text("已选", fontSize = 10.sp, color = colors.tertiary)
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { open = false }) { Text("完成") } },
+        )
     }
 }
 

@@ -45,6 +45,9 @@ fun PersonasScreen(viewModel: PersonasViewModel = hiltViewModel()) {
     var pendingDelete by remember { mutableStateOf<Persona?>(null) }
     var managingFolders by remember { mutableStateOf(false) }
     var moving by remember { mutableStateOf<Persona?>(null) }
+    var sorting by remember { mutableStateOf(false) }
+
+    fun indentOf(folderId: String): String = "· ".repeat(state.folderDepth[folderId] ?: 0)
 
     val visibleRows = state.rows.filter { persona ->
         when (val filter = state.filter) {
@@ -77,6 +80,9 @@ fun PersonasScreen(viewModel: PersonasViewModel = hiltViewModel()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("人格", style = MaterialTheme.typography.headlineLarge, color = colors.onBackground)
                 Spacer(Modifier.weight(1f))
+                TextButton(onClick = { sorting = !sorting }) {
+                    Text(if (sorting) "完成" else "排序", fontSize = 12.sp)
+                }
                 TextButton(onClick = { managingFolders = true }) { Text("文件夹", fontSize = 12.sp) }
                 TextButton(onClick = { creating = true }) { Text("新建", fontSize = 12.sp) }
                 TextButton(onClick = { viewModel.refresh() }) {
@@ -85,7 +91,11 @@ fun PersonasScreen(viewModel: PersonasViewModel = hiltViewModel()) {
             }
             Spacer(Modifier.height(4.dp))
             Text(
-                text = "${state.rows.size} 个人格 · 点一行改提示词",
+                text = if (sorting) {
+                    "点 ↑ ↓ 调整顺序，自动保存；只在「全部」里可用"
+                } else {
+                    "${state.rows.size} 个人格 · 点一行改提示词"
+                },
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.onSurfaceVariant,
             )
@@ -102,7 +112,9 @@ fun PersonasScreen(viewModel: PersonasViewModel = hiltViewModel()) {
                 FilterChip("全部", state.filter == null) { viewModel.setFilter(null) }
                 FilterChip("未分组", state.filter == "") { viewModel.setFilter("") }
                 state.folders.forEach { folder ->
-                    FilterChip(folder.title, state.filter == folder.id) { viewModel.setFilter(folder.id) }
+                    FilterChip(indentOf(folder.id) + folder.title, state.filter == folder.id) {
+                        viewModel.setFilter(folder.id)
+                    }
                 }
             }
             Spacer(Modifier.height(12.dp))
@@ -150,15 +162,26 @@ fun PersonasScreen(viewModel: PersonasViewModel = hiltViewModel()) {
                         maxLines = 2,
                     )
                     Spacer(Modifier.height(4.dp))
-                    Row {
-                        TextButton(onClick = { editing = persona }) {
-                            Text("编辑提示词", fontSize = 11.sp)
+                    if (sorting) {
+                        Row {
+                            TextButton(onClick = { viewModel.moveUp(persona) }) {
+                                Text("↑", fontSize = 13.sp)
+                            }
+                            TextButton(onClick = { viewModel.moveDown(persona) }) {
+                                Text("↓", fontSize = 13.sp)
+                            }
                         }
-                        TextButton(onClick = { moving = persona }) {
-                            Text("移动", fontSize = 11.sp)
-                        }
-                        TextButton(onClick = { pendingDelete = persona }) {
-                            Text("删除", fontSize = 11.sp, color = colors.error)
+                    } else {
+                        Row {
+                            TextButton(onClick = { editing = persona }) {
+                                Text("编辑提示词", fontSize = 11.sp)
+                            }
+                            TextButton(onClick = { moving = persona }) {
+                                Text("移动", fontSize = 11.sp)
+                            }
+                            TextButton(onClick = { pendingDelete = persona }) {
+                                Text("删除", fontSize = 11.sp, color = colors.error)
+                            }
                         }
                     }
                 }
@@ -269,7 +292,7 @@ fun PersonasScreen(viewModel: PersonasViewModel = hiltViewModel()) {
                                 viewModel.move(persona.id, folder.id)
                             },
                             modifier = Modifier.fillMaxWidth(),
-                        ) { Text(folder.title, fontSize = 12.sp) }
+                        ) { Text(indentOf(folder.id) + folder.title, fontSize = 12.sp) }
                     }
                 }
             },
@@ -281,6 +304,7 @@ fun PersonasScreen(viewModel: PersonasViewModel = hiltViewModel()) {
 
     if (managingFolders) {
         var folderName by remember { mutableStateOf("") }
+        var folderParent by remember { mutableStateOf<String?>(null) }
         AlertDialog(
             onDismissRequest = { managingFolders = false },
             title = { Text("人格文件夹") },
@@ -295,15 +319,45 @@ fun PersonasScreen(viewModel: PersonasViewModel = hiltViewModel()) {
                             modifier = Modifier.weight(1f),
                         )
                         TextButton(onClick = {
-                            viewModel.createFolder(folderName)
+                            viewModel.createFolder(folderName, folderParent)
                             folderName = ""
                         }) { Text("创建", fontSize = 12.sp) }
                     }
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = "父文件夹",
+                        fontSize = 10.sp,
+                        letterSpacing = 1.2.sp,
+                        fontFamily = FontFamily.Monospace,
+                        color = colors.onSurfaceVariant,
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                    ) {
+                        TextButton(onClick = { folderParent = null }) {
+                            Text(
+                                text = "顶层",
+                                fontSize = 11.sp,
+                                color = if (folderParent == null) colors.onBackground else colors.onSurfaceVariant,
+                            )
+                        }
+                        state.folders.forEach { folder ->
+                            TextButton(onClick = { folderParent = folder.id }) {
+                                Text(
+                                    text = indentOf(folder.id) + folder.title,
+                                    fontSize = 11.sp,
+                                    color = if (folderParent == folder.id) colors.onBackground else colors.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(4.dp))
                     state.folders.forEach { folder ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                text = folder.title,
+                                text = indentOf(folder.id) + folder.title,
                                 fontSize = 12.sp,
                                 color = colors.onBackground,
                                 modifier = Modifier.weight(1f),

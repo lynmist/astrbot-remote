@@ -18,22 +18,37 @@ import javax.net.ssl.X509TrustManager
  */
 object PinnedTls {
 
-    /** 固定证书的 client 要复用：每次 newBuilder 都会新建连接池，探测一轮就多一次 TLS 握手。 */
-    private val pinnedClients = java.util.concurrent.ConcurrentHashMap<String, OkHttpClient>()
+    /**
+     * 固定证书的 client 要复用：每次 newBuilder 都会新建连接池，探测一轮就多一次 TLS 握手。
+     * 用 base client 本身做键（弱引用），避免 identityHashCode 撞车时拿到别人的证书配置。
+     */
+    private val pinnedClients =
+        java.util.Collections.synchronizedMap(java.util.WeakHashMap<OkHttpClient, MutableMap<String, OkHttpClient>>())
 
     fun client(base: OkHttpClient, fingerprint: String?): OkHttpClient {
         if (fingerprint.isNullOrBlank()) return base
-        val key = System.identityHashCode(base).toString() + ":" + normalize(fingerprint)
-        return pinnedClients.getOrPut(key) { build(base, fingerprint) }
+        val pinned = normalize(fingerprint)
+        synchronized(pinnedClients) {
+            val byFingerprint = pinnedClients.getOrPut(base) { mutableMapOf() }
+            return byFingerprint.getOrPut(pinned) { build(base, pinned) }
+        }
     }
 
     private fun build(base: OkHttpClient, fingerprint: String): OkHttpClient {
-        val trustManager = PinnedTrustManager(normalize(fingerprint))
+        val trustManager = PinnedTrustManager(fingerprint)
         val context = SSLContext.getInstance("TLS").apply {
             init(null, arrayOf<TrustManager>(trustManager), null)
         }
         return base.newBuilder()
             .sslSocketFactory(context.socketFactory, trustManager)
+            // 证书已经按指纹固定住了，主机名校验也按同一张证书放行：
+            // 自签证书常缺 SAN，用 IP 访问局域网反代时 HostnameVerifier 会误伤。
+            .hostnameVerifier { _, session ->
+                val leaf = runCatching {
+                    session.peerCertificates.firstOrNull() as? X509Certificate
+                }.getOrNull()
+                leaf != null && sha256(leaf.encoded) == fingerprint
+            }
             .build()
     }
 
@@ -45,6 +60,7 @@ object PinnedTls {
         val socket = context.socketFactory.createSocket() as SSLSocket
         socket.use {
             it.connect(InetSocketAddress(host, port), 5000)
+            it.soTimeout = 5000
             it.startHandshake()
             val certificate = it.session.peerCertificates.first() as X509Certificate
             return sha256(certificate.encoded)

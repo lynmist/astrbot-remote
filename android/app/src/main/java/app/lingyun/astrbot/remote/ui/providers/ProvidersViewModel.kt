@@ -2,6 +2,7 @@ package app.lingyun.astrbot.remote.ui.providers
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.lingyun.astrbot.remote.core.api.ProviderConfigs
 import app.lingyun.astrbot.remote.core.api.ProviderSource
 import app.lingyun.astrbot.remote.core.api.ProviderSummary
 import app.lingyun.astrbot.remote.core.conn.ActiveConnection
@@ -12,6 +13,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
@@ -50,6 +52,16 @@ class ProvidersViewModel @Inject constructor(
         val baseUrlDraft: String = "",
         val keyDraft: String = "",
         val enabledDraft: Boolean = true,
+        val providerForm: ProviderForm? = null,
+        val savingProvider: Boolean = false,
+    )
+
+    /** 新建时 [originalId] 为 null；编辑时先取回未合并来源的原始配置再整份回写。 */
+    data class ProviderForm(
+        val originalId: String?,
+        val model: String,
+        val enabled: Boolean,
+        val base: JsonObject = JsonObject(emptyMap()),
     )
 
     /** 新建来源只需要几个通用字段，其它字段按服务端默认值走。 */
@@ -253,7 +265,8 @@ class ProvidersViewModel @Inject constructor(
         }
     }
 
-    fun toggle(provider: ProviderSummary, enabled: Boolean) {        if (provider.id in toggling.value) return
+    fun toggle(provider: ProviderSummary, enabled: Boolean) {
+        if (provider.id in toggling.value) return
         toggling.update { it + provider.id }
         val previous = provider.enable
         _detail.update { current ->
@@ -310,7 +323,95 @@ class ProvidersViewModel @Inject constructor(
         }
     }
 
-    fun test(provider: ProviderSummary) {        viewModelScope.launch {
+    /** 打开「新增模型」表单：只填模型名与启用，其余字段按桌面端的默认值拼。 */
+    fun openCreateProvider() {
+        val current = _detail.value
+        if (current.sourceId.isBlank() || current.savingProvider) return
+        _detail.update {
+            it.copy(
+                providerForm = ProviderForm(originalId = null, model = "", enabled = true),
+                message = null,
+            )
+        }
+    }
+
+    /** 打开编辑：取的是未合并来源的条目配置，避免把来源的 key / api_base 回写进条目。 */
+    fun openEditProvider(provider: ProviderSummary) {
+        if (_detail.value.savingProvider) return
+        viewModelScope.launch {
+            val api = ActiveConnection.api(store, http) ?: return@launch
+            try {
+                val config = api.providerConfig(provider.id)
+                val enabled = (config["enable"] as? JsonPrimitive)?.content?.toBooleanStrictOrNull()
+                    ?: provider.enable
+                _detail.update {
+                    it.copy(
+                        providerForm = ProviderForm(
+                            originalId = provider.id,
+                            model = ProviderConfigs.modelOf(config, provider.model ?: provider.title),
+                            enabled = enabled,
+                            base = config,
+                        ),
+                        message = null,
+                    )
+                }
+            } catch (e: AstrException) {
+                _detail.update { it.copy(message = e.message ?: "读取模型配置失败") }
+            }
+        }
+    }
+
+    fun updateProviderFormModel(value: String) = _detail.update { current ->
+        current.copy(providerForm = current.providerForm?.copy(model = value))
+    }
+
+    fun updateProviderFormEnabled(value: Boolean) = _detail.update { current ->
+        current.copy(providerForm = current.providerForm?.copy(enabled = value))
+    }
+
+    fun dismissProviderForm() = _detail.update { it.copy(providerForm = null) }
+
+    /** 新建 / 编辑共用一个入口：id 始终是 `来源/模型名`，改名会改 id。 */
+    fun saveProviderForm() {
+        val current = _detail.value
+        val form = current.providerForm ?: return
+        if (current.savingProvider) return
+        val model = form.model.trim()
+        if (model.isBlank()) {
+            _detail.update { it.copy(message = "模型名不能为空") }
+            return
+        }
+        val config = if (form.originalId == null) {
+            ProviderConfigs.forNewModel(current.sourceId, model, form.enabled)
+        } else {
+            ProviderConfigs.withModel(form.base, current.sourceId, model, form.enabled)
+        }
+        viewModelScope.launch {
+            _detail.update { it.copy(savingProvider = true, message = null) }
+            val api = ActiveConnection.api(store, http)
+            if (api == null) {
+                _detail.update { it.copy(savingProvider = false, message = "还没有可用的连接") }
+                return@launch
+            }
+            try {
+                if (form.originalId == null) {
+                    api.createProvider(config)
+                } else {
+                    api.updateProvider(form.originalId, config)
+                }
+                _detail.update {
+                    it.copy(savingProvider = false, providerForm = null, message = "已保存 $model")
+                }
+                select(current.sourceId)
+                refresh()
+            } catch (e: AstrException) {
+                _detail.update { it.copy(savingProvider = false, message = e.message ?: "保存失败") }
+            }
+        }
+    }
+
+    fun test(provider: ProviderSummary) {
+        viewModelScope.launch {
             _detail.update { it.copy(busyId = provider.id, message = "正在测试 ${provider.title}…") }
             val api = ActiveConnection.api(store, http) ?: return@launch
             val message = try {
@@ -327,7 +428,8 @@ class ProvidersViewModel @Inject constructor(
         }
     }
 
-    fun pullModels(source: ProviderSource) {        viewModelScope.launch {
+    fun pullModels(source: ProviderSource) {
+        viewModelScope.launch {
             _detail.update { it.copy(busyId = "models", message = null) }
             val api = ActiveConnection.api(store, http) ?: return@launch
             try {

@@ -1,5 +1,7 @@
 package app.lingyun.astrbot.remote.ui.skills
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -20,20 +22,42 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.lingyun.astrbot.remote.ui.common.displayName
+import app.lingyun.astrbot.remote.ui.common.readUriBytes
+import kotlinx.coroutines.launch
 
 @Composable
 fun SkillsScreen(viewModel: SkillsViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val colors = MaterialTheme.colorScheme
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var pendingDelete by remember { mutableStateOf<SkillsViewModel.SkillRow?>(null) }
+
+    val zipPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val bytes = readUriBytes(context, uri) ?: return@launch
+                val rawName = displayName(uri, "")
+                val filename = when {
+                    rawName.isBlank() -> "skill.zip"
+                    rawName.endsWith(".zip", ignoreCase = true) -> rawName
+                    else -> "$rawName.zip"
+                }
+                viewModel.installZip(bytes, filename)
+            }
+        }
+    }
 
     LaunchedEffect(Unit) { viewModel.refresh() }
 
@@ -58,6 +82,9 @@ fun SkillsScreen(viewModel: SkillsViewModel = hiltViewModel()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Skills", style = MaterialTheme.typography.headlineLarge, color = colors.onBackground)
                 Spacer(Modifier.weight(1f))
+                TextButton(onClick = { zipPicker.launch("*/*") }, enabled = !state.installing) {
+                    Text(if (state.installing) "安装中…" else "安装 ZIP", fontSize = 12.sp)
+                }
                 TextButton(onClick = { viewModel.refresh() }) {
                     Text(if (state.loading) "刷新中" else "刷新", fontSize = 12.sp)
                 }
@@ -91,7 +118,7 @@ fun SkillsScreen(viewModel: SkillsViewModel = hiltViewModel()) {
             state.rows.isEmpty() -> item {
                 Spacer(Modifier.height(14.dp))
                 Text(
-                    "服务器上还没有 Skill。安装仍在桌面端。",
+                    "服务器上还没有 Skill。点右上「安装 ZIP」上传 skill.zip。",
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.onSurfaceVariant,
                 )

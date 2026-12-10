@@ -35,15 +35,29 @@ object ActiveConnection {
         }
     }
 
-    fun credential(profile: Profile): AstrCredential = when {
-        profile.hasAdmin -> AstrCredential.Session(profile.jwt!!)
-        profile.hasApiKey -> AstrCredential.ApiKey(profile.apiKey!!)
-        else -> AstrCredential.None
+    /** JWT 已经过期但还存着 API Key 时优先用 Key，否则整台机器会卡在 401 上。 */
+    fun credential(profile: Profile): AstrCredential {
+        val sessionUsable = profile.hasAdmin && !isSessionExpired(profile)
+        return when {
+            sessionUsable -> AstrCredential.Session(profile.jwt!!)
+            profile.hasApiKey -> AstrCredential.ApiKey(profile.apiKey!!)
+            profile.hasAdmin -> AstrCredential.Session(profile.jwt!!)
+            else -> AstrCredential.None
+        }
     }
 
-    fun authHeaders(profile: Profile): Map<String, String> = when {
-        profile.hasAdmin -> mapOf("Cookie" to "${AstrClient.JWT_COOKIE}=${profile.jwt}")
-        profile.hasApiKey -> mapOf("X-API-Key" to profile.apiKey!!)
-        else -> emptyMap()
+    fun authHeaders(profile: Profile): Map<String, String> {
+        val sessionUsable = profile.hasAdmin && !isSessionExpired(profile)
+        return when {
+            sessionUsable -> mapOf("Cookie" to "${AstrClient.JWT_COOKIE}=${profile.jwt}")
+            profile.hasApiKey -> mapOf("X-API-Key" to profile.apiKey!!)
+            profile.hasAdmin -> mapOf("Cookie" to "${AstrClient.JWT_COOKIE}=${profile.jwt}")
+            else -> emptyMap()
+        }
+    }
+
+    private fun isSessionExpired(profile: Profile): Boolean {
+        val expiresAt = profile.jwtExpiresAt ?: return false
+        return expiresAt < System.currentTimeMillis()
     }
 }

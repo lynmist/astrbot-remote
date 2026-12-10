@@ -23,6 +23,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -31,6 +32,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.lingyun.astrbot.remote.ui.common.displayName
+import app.lingyun.astrbot.remote.ui.common.readUriBytes
+import kotlinx.coroutines.launch
 
 @Composable
 fun PluginsScreen(
@@ -40,17 +44,19 @@ fun PluginsScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val colors = MaterialTheme.colorScheme
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val zipPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
-            val resolver = context.contentResolver
-            val bytes = runCatching { resolver.openInputStream(uri)?.use { it.readBytes() } }.getOrNull()
-            val rawName = uri.lastPathSegment?.substringAfterLast('/')?.substringAfterLast(':').orEmpty()
-            val filename = when {
-                rawName.isBlank() -> "plugin.zip"
-                rawName.endsWith(".zip", ignoreCase = true) -> rawName
-                else -> "$rawName.zip"
+            scope.launch {
+                val bytes = readUriBytes(context, uri) ?: return@launch
+                val rawName = displayName(uri, "")
+                val filename = when {
+                    rawName.isBlank() -> "plugin.zip"
+                    rawName.endsWith(".zip", ignoreCase = true) -> rawName
+                    else -> "$rawName.zip"
+                }
+                viewModel.installZip(bytes, filename)
             }
-            if (bytes != null) viewModel.installZip(bytes, filename)
         }
     }
 

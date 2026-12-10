@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import app.lingyun.astrbot.remote.core.api.JsonTree
 import app.lingyun.astrbot.remote.core.api.Persona
 import app.lingyun.astrbot.remote.core.api.PersonaFolder
+import app.lingyun.astrbot.remote.core.api.PersonaSortItem
 import app.lingyun.astrbot.remote.core.conn.ActiveConnection
 import app.lingyun.astrbot.remote.core.net.AstrException
 import app.lingyun.astrbot.remote.core.profile.ProfileStore
@@ -25,6 +26,8 @@ class PersonasViewModel @Inject constructor(
     data class UiState(
         val rows: List<Persona> = emptyList(),
         val folders: List<PersonaFolder> = emptyList(),
+        /** folder_id → 嵌套层级，只有 0 层是根文件夹。 */
+        val folderDepth: Map<String, Int> = emptyMap(),
         /** null=全部，""=未分组，其它=文件夹 id。 */
         val filter: String? = null,
         val loading: Boolean = true,
@@ -43,12 +46,14 @@ class PersonasViewModel @Inject constructor(
             }
             val result = runCatching { api.personas() }
             val rows = result.getOrNull()
-            val folders = runCatching { api.personaFolders() }.getOrDefault(emptyList())
+            val tree = runCatching { api.personaFolderTree() }.getOrElse { emptyList() }
+            val flat = flatten(tree)
             _state.update {
-                val filter = it.filter?.takeIf { value -> value.isEmpty() || folders.any { folder -> folder.id == value } }
+                val filter = it.filter?.takeIf { value -> value.isEmpty() || flat.any { row -> row.first.id == value } }
                 it.copy(
                     rows = rows ?: emptyList(),
-                    folders = folders,
+                    folders = flat.map { row -> row.first },
+                    folderDepth = flat.associate { row -> row.first.id to row.second },
                     filter = filter,
                     loading = false,
                     error = rows?.let { null } ?: (result.exceptionOrNull()?.message ?: "读取失败"),
@@ -59,7 +64,20 @@ class PersonasViewModel @Inject constructor(
 
     fun setFilter(folderId: String?) = _state.update { it.copy(filter = folderId) }
 
-    fun createFolder(name: String) {
+    /** 文件夹树拍平成 DFS 顺序，同时记下层级，UI 只用缩进表示嵌套。 */
+    private fun flatten(
+        roots: List<PersonaFolder>,
+        depth: Int = 0,
+        out: MutableList<Pair<PersonaFolder, Int>> = mutableListOf(),
+    ): List<Pair<PersonaFolder, Int>> {
+        roots.forEach { folder ->
+            out += folder to depth
+            flatten(folder.children, depth + 1, out)
+        }
+        return out
+    }
+
+    fun createFolder(name: String, parentId: String? = null) {
         val value = name.trim()
         if (value.isBlank()) {
             _state.update { it.copy(message = "文件夹名称不能为空") }
@@ -68,11 +86,48 @@ class PersonasViewModel @Inject constructor(
         viewModelScope.launch {
             val api = ActiveConnection.api(store, http) ?: return@launch
             try {
-                api.createPersonaFolder(value)
+                api.createPersonaFolder(value, parentId)
                 _state.update { it.copy(message = "已创建文件夹 $value") }
                 refresh()
             } catch (e: AstrException) {
                 _state.update { it.copy(message = e.message ?: "创建文件夹失败") }
+            }
+        }
+    }
+
+    /** 排序只在「全部」视图里做：过滤后再排 1..n 会把隐藏项的顺序也打乱。 */
+    fun moveUp(persona: Persona) = move(persona, -1)
+
+    fun moveDown(persona: Persona) = move(persona, 1)
+
+    private fun move(persona: Persona, delta: Int) {
+        val current = _state.value
+        if (current.filter != null) {
+            _state.update { it.copy(message = "先在「全部」里调整顺序") }
+            return
+        }
+        val index = current.rows.indexOfFirst { it.id == persona.id }
+        val target = index + delta
+        if (index < 0 || target !in current.rows.indices) return
+        val reordered = current.rows.toMutableList().apply { add(target, removeAt(index)) }
+        _state.update { it.copy(rows = reordered, message = null) }
+        viewModelScope.launch {
+            val api = ActiveConnection.api(store, http)
+            if (api == null) {
+                _state.update { it.copy(message = "还没有可用的连接") }
+                return@launch
+            }
+            try {
+                api.reorderPersonas(
+                    reordered.mapIndexed { position, row ->
+                        PersonaSortItem(id = row.id, type = "persona", sortOrder = position + 1)
+                    },
+                )
+                _state.update { it.copy(message = "顺序已保存") }
+                refresh()
+            } catch (e: AstrException) {
+                _state.update { it.copy(message = e.message ?: "排序失败") }
+                refresh()
             }
         }
     }

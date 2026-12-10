@@ -291,6 +291,7 @@ private fun capabilityLabel(capability: Capability?): String {
         if (capability.chat) add("CHAT")
         if (capability.mcp) add("MCP")
         if (capability.skill) add("SKILL")
+        if (capability.file) add("FILE")
         if (capability.system) add("SYSTEM")
     }.joinToString(" · ")
 }

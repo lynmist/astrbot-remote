@@ -80,6 +80,20 @@ class ProfileStore(
         }
     }
 
+    /**
+     * 只针对一条记录做原地更新，避免「先读快照、异步登录、再 upsert」把中途的用户编辑覆盖掉。
+     * 返回更新后的记录；id 不存在时返回 null。
+     */
+    suspend fun update(id: String, transform: (Profile) -> Profile): Profile? = withContext(Dispatchers.IO) {
+        mutex.withLock {
+            val current = readStrict()
+            val existing = current.firstOrNull { it.id == id } ?: return@withLock null
+            val updated = transform(existing)
+            write(current.map { if (it.id == id) updated else it })
+            updated
+        }
+    }
+
     suspend fun delete(id: String) = withContext(Dispatchers.IO) {
         mutex.withLock {
             val current = readStrict()

@@ -1,6 +1,8 @@
 package app.lingyun.astrbot.remote.core.net
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
@@ -35,16 +37,24 @@ class SseClient(private val http: OkHttpClient) {
             .apply { headers.forEach { (name, value) -> header(name, value) } }
             .build()
 
+        // callTimeout 必须一起清掉：它包住整个响应体读取，30 秒一到长回答会被直接掐断。
         val client = http.newBuilder()
             .readTimeout(0, TimeUnit.MILLISECONDS)
+            .callTimeout(0, TimeUnit.MILLISECONDS)
             .build()
 
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) {
-                throw AstrException.HttpFailure(response.code, "HTTP ${response.code}")
+                when (response.code) {
+                    401 -> throw AstrException.Unauthorized("流式请求被拒绝：凭据无效")
+                    403 -> throw AstrException.Forbidden("流式请求被拒绝：缺少 chat 权限", "chat")
+                    else -> throw AstrException.HttpFailure(response.code, "HTTP ${response.code}")
+                }
             }
             val source = response.body?.source() ?: return@use
             while (!source.exhausted()) {
+                // 服务端会定期发 `:` 心跳；每读一行检查一次取消，离开页面后不再挂着连接。
+                currentCoroutineContext().ensureActive()
                 val line = source.readUtf8Line() ?: break
                 if (!line.startsWith("data:")) continue
                 val payload = line.removePrefix("data:").trim()
