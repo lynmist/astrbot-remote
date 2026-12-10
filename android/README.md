@@ -24,8 +24,8 @@ android/
       AstrBotRemoteApp.kt
       ui/AstrBotApp.kt       4 个 tab 的导航壳
       ui/theme/              endfield 令牌与字体
-      core/net/              base URL、凭据、HTTP 出口、错误映射
-      core/api/              端点与 DTO（plugins / bots / stats）
+      core/net/              base URL、凭据、HTTP 出口、错误映射、SSE / 文件传输
+      core/api/              端点门面（AstrApi）+ 按域拆分的 *Api 接口与 DTO
       core/auth/             Keystore 加密、管理员登录
       core/profile/          连接档案与 DataStore 持久化
       core/conn/             连接探测与能力标记
@@ -51,7 +51,7 @@ gradle :app:testDebugUnitTest
 ```
 
 - `core/net`：地址归一化（裸 IP 补 `http://`、保留反代子路径、剥掉多余的 `/api/v1`）、凭据头、HTTP 失败映射（401 / 403 / 5xx / 200 + `status:error` / 坏 JSON / 连接被拒），全部用 MockWebServer 起真 HTTP。
-- `core/api`：按 AstrBot 4.30.3 的真实返回结构校验 `plugins`（裸数组、`display_name`、`online_version`、失败插件的 `error`）、`bots/stats`、`stats/version`、`stats/start-time`。
+- `core/api`：按 AstrBot 4.30.3 的真实返回结构校验 `plugins`（裸数组、`display_name`、`online_version`、失败插件的 `error`）、`bots/stats`、`stats/version`、`stats/start-time`；`ProviderConfigs`（模型条目 id/字段合并）、`MarketParser`（分类与插件 i18n）、人格文件夹树 / `sort_order`、`JsonTree`（深路径写入不丢兄弟键）。
 - `core/profile`：整份连接列表用 Keystore AES-GCM 加密后落盘，测试断言密文里搜不到 Key；坏密文降级成空列表而不是崩。
 - `core/auth`：登录拿 `token` 与 `astrbot_dashboard_jwt` cookie；密码错和需要 TOTP 都落到 401。
 - `core/conn`：探测顺序是 `stats/start-time`（不需要凭据，测 RTT）→ `bots/stats` → `plugins` → `stats/version`；Key 模式下 version 必然 403，于是 `system` 能力标 locked 而不是报错。
@@ -64,8 +64,8 @@ CI 在 assemble 之前先跑这段，失败时把测试报告作为 artifact 上
 
 - M0 骨架 + CI 出包（完成）
 - M1 连接 / Key+JWT / 真实 `/plugins` 冒烟（完成：网络、凭据存储、登录、探测、连接页与编辑页、自签名证书指纹信任、保存前测试、记住此设备、逐 scope 探测）
-- M2 总览、适配器、提供商（完成：总览含宿主机内存/磁盘与今日用量、适配器列表/启停/新建编辑/删除并可带 cleanup、提供商来源新建/编辑/删除与模型详情）
-- M3 插件、人格、MCP、Skills（插件：列表/详情/更新/文档/配置（含 dict/file/template_list）/插件源/市场（已安装标记与安装轮询）/本地 ZIP 安装；人格：新建、删除、改提示词、文件夹与移动；MCP：列表/启停/新建/编辑/删除/测试；Skills：列表与启停）
+- M2 总览、适配器、提供商（完成：总览含宿主机内存/磁盘与今日用量、适配器列表/启停/新建编辑/删除并可带 cleanup、提供商来源新建/编辑/删除与模型条目新建/编辑/删除）
+- M3 插件、人格、MCP、Skills（插件：列表/详情/更新/文档/配置（含 dict/file/template_list 与 `_special` 选择器）/插件源/市场（已安装标记、安装轮询、分类与插件 i18n）/本地 ZIP 安装；人格：新建、删除、改提示词、文件夹（含子文件夹）、移动与上下移排序；MCP：列表/启停/新建/编辑/删除/测试；Skills：列表、ZIP 安装、启停、删除）
 - M4 聊天（完成：会话列表/切换/重命名/删除、历史渲染、思考展开、工具名、引用回复、SSE 流式发送、停止、断线续传、附件上传、对话配置切换、历史图片渲染）
 - M4.5 消息推送（完成：`/im/bots` 选平台、群聊/私聊、umo 拼接、`POST /im/messages` 发纯文本）
 - M5 系统页（完成，管理页 10–20：日志 + 实时 tail + 导出 ZIP + TRACE 开关、定时任务、API Key、备份导出/下载/预检查/导入/上传、对话记录（含 JSONL 导出）、系统配置、配置档内容与路由、命令、调用链、会话规则/分组、知识库；更新暂不做）

@@ -9,15 +9,16 @@
 > 2026-12-08 第二批（`b597d98` + `f041822`，CI 绿）：提供商来源新建/删除、适配器删除可勾选 cleanup 目标、总览补宿主机内存/磁盘与今日用量、Skills 启停、MCP 新建/编辑/删除/测试、人格文件夹（建/删/筛选）与移动、插件配置 `dict`/`file`/`template_list`/`_special` 可编辑、插件本地 ZIP 安装、市场已安装标记与安装轮询、连接页保存前测试 / 记住此设备 / provider·chat·mcp·skill 逐 scope 探测（5 分钟缓存）。下表里对应的「缺口」行已完成，保留作为历史。
 >
 > 2026-12-10（`75dc94f`）：JWT 到期前 1 小时主动续期；Skills 删除；提供商模型条目删除（新建/编辑仍未做）。
+>
+> 2026-12-10（`debcfcb` + `c89fb95`）：M1–M3 收尾批次。Skills 本地 ZIP 安装（`POST /skills`）；提供商模型条目新建/编辑（id 固定 `来源/模型名`，编辑只回写 id/model/enable）；人格上下移排序（`POST /personas/reorder`，只在「全部」视图里可用）与子文件夹（`/personas/tree` 拍平 + `parent_id` 新建）；插件 `_special` 选择器（select_provider* / umo / sender_id）；市场分类与插件文案 i18n（zh-CN → zh → 默认）；`file` scope 探测。同批修了评审发现的硬伤：SSE 被 `callTimeout(30s)` 掐断、上传/下载超时与半截文件、`config:null` 时保存会清空插件配置、JWT 过期仍压住 API Key、静默重登用旧快照覆盖连接档案、自签证书按 IP 访问时主机名校验失败、聊天不自动滚底/输入框被键盘挡住/选文件在主线程读、状态栏图标与 App 内主题不一致；`JsonTree.set` 写入标量时写成空对象的问题由新单测抓出并修复。工程侧把 1177 行的 `AstrApi` 拆成 13 个域接口 + 门面（`by` 委托，调用方零改动），URL 编码收敛到 `UrlCodec`。
 
 ## 仍然没做（M1 / M2 / M3 范围内）
 
-- M1：JWT 主动续期已补（连接页探测时，到期前 1 小时静默重登）；file scope 仍未单独探测；设备信任只存开关，未复用服务端设备 cookie。
-- 提供商「模型条目」只能删除，新建/编辑仍未接（`POST /providers`、`PUT /providers/by-id`）。
-- 人格只能平铺一层文件夹：`parent_id` 未暴露，不能建子文件夹；也没有 `POST /personas/reorder` 的拖拽排序。
-- Skills 已能启停与删除；安装（`POST /skills`）、文件读写、neo 候选/发布都还没接。
-- 插件市场的分类 i18n 没做（直接用 registry 的 `display_name`）；市场也没有安装日志流，只有轮询结果。
-- 插件 `_special` 字段（select_provider / umo / sender_id）还是纯文本，没有选择器。
+- M1：设备信任只存开关，还没在重登时回送服务端设备 cookie（`astrbot_totp_trusted_device`，30 天）；file scope 已补探测。
+- 人格：只能上下移，没有跟手拖拽；文件夹重命名/移动父级没做。
+- Skills：文件读写（`/skills/files`、`/skills/file`）与 neo 候选/发布没接；ZIP 安装、启停、删除已完成。
+- 插件市场：安装仍是提交后轮询，没有服务端日志流。
+- 插件配置：`dict` / `template_list` 用 JSON 编辑框，`file` 仍是文本路径；`_special` 目前覆盖 provider / umo / sender_id 三类。
 - 插件 WebView 页面仍属于 M6。
 - 适配器测试按钮仍不做：4.30.3 的 `POST /bots/{id}/test` 固定返回 `unsupported`。
 
@@ -25,9 +26,9 @@
 
 | 里程碑 | 状态 | 一句话 |
 |---|---|---|
-| M1 连接与认证 | 可用 | 多连接、Keystore 凭据、API Key + 管理员会话、探测、静默续期都通了 |
-| M2 总览 / 适配器 / 提供商 | 可用但不完整 | 三类页面都能读能操作，提供商来源只能看不能改 |
-| M3 插件 / 人格 / MCP / Skills | 插件最完整，其余偏薄 | 插件全链路可操作；人格只有改提示词；MCP、Skills 只读列表 |
+| M1 连接与认证 | 可用 | 多连接、Keystore 凭据、API Key + 管理员会话、探测、静默续期、逐 scope（含 file）都通了 |
+| M2 总览 / 适配器 / 提供商 | 完成 | 三类页面读写齐全，模型条目可新建/编辑/删除 |
+| M3 插件 / 人格 / MCP / Skills | 完成（Skills 文件树除外） | 插件全链路；人格文件夹/排序；MCP CRUD+测试；Skills 安装/启停/删除 |
 
 ## M1：连接与认证
 
