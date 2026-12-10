@@ -23,6 +23,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,6 +47,7 @@ fun SkillsScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var pendingDelete by remember { mutableStateOf<SkillsViewModel.SkillRow?>(null) }
+    var showNeo by rememberSaveable { mutableStateOf(false) }
 
     val zipPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
@@ -63,6 +65,18 @@ fun SkillsScreen(
     }
 
     LaunchedEffect(Unit) { viewModel.refresh() }
+
+    // Neo 页有自己的 LazyColumn 和 ViewModel，直接整页切换，避免嵌套滚动。
+    if (showNeo) {
+        NeoSkillsScreen(
+            onLocal = {
+                showNeo = false
+                // Neo 发布可能刚把技能同步到本地，回列表时顺手刷新。
+                viewModel.refresh()
+            },
+        )
+        return
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -98,6 +112,17 @@ fun SkillsScreen(
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.onSurfaceVariant,
             )
+            if (state.neoAvailable) {
+                Spacer(Modifier.height(2.dp))
+                Row {
+                    TextButton(onClick = {}) {
+                        Text("本地技能", fontSize = 12.sp, color = colors.onBackground)
+                    }
+                    TextButton(onClick = { showNeo = true }) {
+                        Text("Neo 技能", fontSize = 12.sp, color = colors.onSurfaceVariant)
+                    }
+                }
+            }
             Spacer(Modifier.height(18.dp))
             HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.45f))
         }

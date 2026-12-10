@@ -27,6 +27,21 @@ interface ToolEndpoints {
     /** 写回技能文件：服务端按 `skill_name` + `path` 定位，只接受可编辑的文本文件。 */
     suspend fun saveSkillFile(skillName: String, path: String, content: String)
 
+    /** Neo 技能候选；`data` 可能是数组或 `{items}`，用 [NeoSkillParser] 解析。 */
+    suspend fun neoCandidates(skillKey: String? = null, status: String? = null): JsonElement
+
+    /** Neo 已发布版本。 */
+    suspend fun neoReleases(skillKey: String? = null, stage: String? = null): JsonElement
+
+    /** 通过 / 拒绝候选；score 与 report 只是给 Neo 留档。 */
+    suspend fun evaluateNeoCandidate(candidateId: String, passed: Boolean)
+
+    /** 发布候选到 `canary` 或 `stable`，并同步到本地技能目录。 */
+    suspend fun promoteNeoCandidate(candidateId: String, stage: String)
+
+    /** 停用或回滚一个已发布版本，服务端是同一个接口。 */
+    suspend fun rollbackNeoRelease(releaseId: String)
+
     /** MCP 挂在 tools.py 下，返回结构同样按原始 JSON 取。 */
     suspend fun mcpServersRaw(): JsonElement
 
@@ -106,6 +121,77 @@ internal class ToolApi(private val client: AstrClient) : ToolEndpoints {
                     put("path", JsonPrimitive(path))
                     put("content", JsonPrimitive(content))
                 },
+            ),
+            serializer = JsonObject.serializer(),
+            scope = "skill",
+        )
+    }
+
+    override suspend fun neoCandidates(skillKey: String?, status: String?): JsonElement {
+        val query = buildString {
+            append("limit=100")
+            skillKey?.takeIf { it.isNotBlank() }?.let { append("&skill_key=").append(queryParam(it)) }
+            status?.takeIf { it.isNotBlank() }?.let { append("&status=").append(queryParam(it)) }
+        }
+        return client.get(
+            path = "api/v1/skills/neo/candidates?$query",
+            serializer = JsonElement.serializer(),
+            scope = "skill",
+        )
+    }
+
+    override suspend fun neoReleases(skillKey: String?, stage: String?): JsonElement {
+        val query = buildString {
+            append("limit=100")
+            skillKey?.takeIf { it.isNotBlank() }?.let { append("&skill_key=").append(queryParam(it)) }
+            stage?.takeIf { it.isNotBlank() }?.let { append("&stage=").append(queryParam(it)) }
+        }
+        return client.get(
+            path = "api/v1/skills/neo/releases?$query",
+            serializer = JsonElement.serializer(),
+            scope = "skill",
+        )
+    }
+
+    override suspend fun evaluateNeoCandidate(candidateId: String, passed: Boolean) {
+        client.post(
+            path = "api/v1/skills/neo/evaluate",
+            body = AstrClient.json.encodeToString(
+                JsonObject.serializer(),
+                buildJsonObject {
+                    put("candidate_id", JsonPrimitive(candidateId))
+                    put("passed", JsonPrimitive(passed))
+                    put("score", JsonPrimitive(if (passed) 1.0 else 0.0))
+                    put("report", JsonPrimitive(if (passed) "approved_from_app" else "rejected_from_app"))
+                },
+            ),
+            serializer = JsonObject.serializer(),
+            scope = "skill",
+        )
+    }
+
+    override suspend fun promoteNeoCandidate(candidateId: String, stage: String) {
+        client.post(
+            path = "api/v1/skills/neo/promote",
+            body = AstrClient.json.encodeToString(
+                JsonObject.serializer(),
+                buildJsonObject {
+                    put("candidate_id", JsonPrimitive(candidateId))
+                    put("stage", JsonPrimitive(stage))
+                    put("sync_to_local", JsonPrimitive(true))
+                },
+            ),
+            serializer = JsonObject.serializer(),
+            scope = "skill",
+        )
+    }
+
+    override suspend fun rollbackNeoRelease(releaseId: String) {
+        client.post(
+            path = "api/v1/skills/neo/rollback",
+            body = AstrClient.json.encodeToString(
+                JsonObject.serializer(),
+                buildJsonObject { put("release_id", JsonPrimitive(releaseId)) },
             ),
             serializer = JsonObject.serializer(),
             scope = "skill",

@@ -14,13 +14,15 @@
 
 > 2026-12-10（`d0b5a81`）：M1–M3 继续收尾。设备信任 cookie 复用；Skills 文件浏览与文本编辑（`/skills/files`、`/skills/file`，插件内置技能只读）；技能行新增「文件」入口；MCP 启停路径按段编码。
 >
-> 2026-12-10（`c504e66` / `8026218` / `31f0a60`，CI 绿）：Skills 文件页落地；连接层收敛为 `AstrSession`（adapters / deck / connections 不再各自拼 `AstrClient`）；所有导航参数统一 `Uri.encode`。至此 M1–M3 功能面收尾：**neo 候选/发布、人格拖拽排序、市场安装日志流**按「最小 UI」原则明确不做，作为已知边界保留在下方清单里。
+> 2026-12-10（`c504e66` / `8026218` / `31f0a60`，CI 绿）：Skills 文件页落地；连接层收敛为 `AstrSession`（adapters / deck / connections 不再各自拼 `AstrClient`）；所有导航参数统一 `Uri.encode`。
+>
+> 2026-12-10（Neo 技能）：桌面端出现「本地技能 / Neo 技能」切换的条件（`provider_settings.computer_use_runtime == "sandbox"` 且 `sandbox.booter == "shipyard_neo"`）在 App 里同样判断；条件满足时 Skills 页出现切换。Neo 页提供候选/发布列表、通过/拒绝评估、发布 Canary/Stable、停用/回滚；删除、同步、payload 详情仍留给桌面端。未配置 Neo 的连接完全看不到这个入口。
 
 ## 仍然没做（M1 / M2 / M3 范围内）
 
 - M1：无（设备信任 cookie 已闭环）。
-- 人格：只能上下移，没有跟手拖拽；文件夹重命名/移动父级没做。
-- Skills：neo 候选/发布（`/skills/neo/*`）没接；文件浏览、文本编辑、ZIP 安装、启停、删除已完成。
+- 人格：只能上下移，没有跟手拖拽（明确不做）；文件夹重命名/移动父级没做。
+- Skills：Neo 只做评估、发布与停用/回滚；删除/同步/payload 详情不做。
 - 插件市场：安装仍是提交后轮询，没有服务端日志流。
 - 插件配置：`dict` / `template_list` 用 JSON 编辑框，`file` 仍是文本路径；`_special` 覆盖 provider / umo / sender_id 三类。
 - 插件 WebView 页面仍属于 M6。
@@ -32,7 +34,7 @@
 |---|---|---|
 | M1 连接与认证 | 完成 | 多连接、Keystore 凭据、API Key + 管理员会话、探测、静默续期、逐 scope（含 file）、设备信任 cookie |
 | M2 总览 / 适配器 / 提供商 | 完成 | 三类页面读写齐全，模型条目可新建/编辑/删除 |
-| M3 插件 / 人格 / MCP / Skills | 完成（neo 除外） | 插件全链路；人格文件夹/排序；MCP CRUD+测试；Skills 安装/启停/删除/文件编辑 |
+| M3 插件 / 人格 / MCP / Skills | 完成 | 插件全链路；人格文件夹/排序；MCP CRUD+测试；Skills 安装/启停/删除/文件编辑/Neo 候选与发布 |
 
 ## M1：连接与认证
 

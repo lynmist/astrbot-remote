@@ -38,6 +38,8 @@ class SkillsViewModel @Inject constructor(
         val toggling: Set<String> = emptySet(),
         val deleting: String? = null,
         val installing: Boolean = false,
+        /** 服务端是 Shipyard Neo 沙箱时，Skills 页才显示「本地 / Neo」切换。 */
+        val neoAvailable: Boolean = false,
         val message: String? = null,
     )
 
@@ -80,7 +82,22 @@ class SkillsViewModel @Inject constructor(
                 SkillRow(name = name, description = description, active = active)
             }
 
-            _state.update { it.copy(rows = rows, loading = false, error = null) }
+            // 和桌面端一致的判断：runtime=sandbox 且 driver=shipyard_neo 才出现 Neo 技能。
+            val neoAvailable = runCatching { api.systemConfig() }.getOrNull()?.let { payload ->
+                val settings = payload.config["provider_settings"] as? JsonObject
+                val runtime = JsonTree.stringOf(settings?.get("computer_use_runtime"))
+                val booter = JsonTree.stringOf((settings?.get("sandbox") as? JsonObject)?.get("booter"))
+                runtime == "sandbox" && booter == "shipyard_neo"
+            } ?: false
+
+            _state.update {
+                it.copy(
+                    rows = rows,
+                    loading = false,
+                    error = null,
+                    neoAvailable = neoAvailable,
+                )
+            }
         }
     }
 
