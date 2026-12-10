@@ -51,7 +51,7 @@ fun TracesScreen(
     ) {
         item {
             Text(
-                text = "SYSTEM / 18",
+                text = "MANAGE / 18",
                 fontSize = 10.sp,
                 letterSpacing = 1.6.sp,
                 fontFamily = FontFamily.Monospace,

@@ -67,7 +67,7 @@ fun ApiKeysScreen(viewModel: ApiKeysViewModel = hiltViewModel()) {
     ) {
         item {
             Text(
-                text = "SYSTEM / 12",
+                text = "MANAGE / 12",
                 fontSize = 10.sp,
                 letterSpacing = 1.6.sp,
                 fontFamily = FontFamily.Monospace,

@@ -50,7 +50,7 @@ fun SessionsScreen(viewModel: SessionsViewModel = hiltViewModel()) {
     ) {
         item {
             Text(
-                text = "SYSTEM / 19",
+                text = "MANAGE / 19",
                 fontSize = 10.sp,
                 letterSpacing = 1.6.sp,
                 fontFamily = FontFamily.Monospace,

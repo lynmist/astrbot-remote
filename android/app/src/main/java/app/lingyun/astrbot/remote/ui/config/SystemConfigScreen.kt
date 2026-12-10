@@ -42,7 +42,7 @@ fun SystemConfigScreen(viewModel: SystemConfigViewModel = hiltViewModel()) {
     ) {
         item {
             Text(
-                text = "SYSTEM / 15",
+                text = "MANAGE / 15",
                 fontSize = 10.sp,
                 letterSpacing = 1.6.sp,
                 fontFamily = FontFamily.Monospace,

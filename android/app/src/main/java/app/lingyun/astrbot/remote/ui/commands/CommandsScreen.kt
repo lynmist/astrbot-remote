@@ -59,7 +59,7 @@ fun CommandsScreen(viewModel: CommandsViewModel = hiltViewModel()) {
     ) {
         item {
             Text(
-                text = "SYSTEM / 17",
+                text = "MANAGE / 17",
                 fontSize = 10.sp,
                 letterSpacing = 1.6.sp,
                 fontFamily = FontFamily.Monospace,

@@ -18,14 +18,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,8 +57,6 @@ fun AboutScreen(
     var checking by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<String?>(null) }
     var latest by remember { mutableStateOf<LatestRelease?>(null) }
-    var notifications by rememberSaveable { mutableStateOf(true) }
-    var haptics by rememberSaveable { mutableStateOf(true) }
 
     fun checkUpdate() {
         if (checking) return
@@ -139,17 +135,6 @@ fun AboutScreen(
                 themeMode = themeMode,
                 onThemeModeChange = onThemeModeChange,
             )
-        }
-
-        item { SectionLabel("通用") }
-        item {
-            SwitchRow("通知", notifications) { notifications = it }
-        }
-        item {
-            SwitchRow("触感反馈", haptics) { haptics = it }
-        }
-        item {
-            ActionRow("清理缓存", "0 B") { /* 缓存层在 M1 接入 */ }
         }
 
         item { SectionLabel("其他") }
@@ -268,31 +253,6 @@ private fun LinkRow(text: String, onClick: () -> Unit) {
             .clickable(onClick = onClick)
             .padding(vertical = 10.dp),
     )
-}
-
-@Composable
-private fun SwitchRow(
-    label: String,
-    checked: Boolean,
-    onChange: (Boolean) -> Unit,
-) {
-    Column {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = label,
-                fontSize = 13.sp,
-                color = MaterialTheme.colorScheme.onBackground,
-            )
-            Spacer(Modifier.weight(1f))
-            Switch(checked = checked, onCheckedChange = onChange)
-        }
-        RowDivider()
-    }
 }
 
 @Composable

@@ -60,7 +60,7 @@ fun ConfigProfilesScreen(
     ) {
         item {
             Text(
-                text = "SYSTEM / 16",
+                text = "MANAGE / 16",
                 fontSize = 10.sp,
                 letterSpacing = 1.6.sp,
                 fontFamily = FontFamily.Monospace,

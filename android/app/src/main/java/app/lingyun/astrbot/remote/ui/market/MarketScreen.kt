@@ -50,7 +50,7 @@ fun MarketScreen(viewModel: MarketViewModel = hiltViewModel()) {
     ) {
         item {
             Text(
-                text = "MARKET",
+                text = "MANAGE / 08",
                 fontSize = 10.sp,
                 letterSpacing = 1.6.sp,
                 fontFamily = FontFamily.Monospace,

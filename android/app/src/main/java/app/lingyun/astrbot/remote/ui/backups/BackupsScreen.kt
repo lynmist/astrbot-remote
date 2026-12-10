@@ -90,7 +90,7 @@ fun BackupsScreen(viewModel: BackupsViewModel = hiltViewModel()) {
     ) {
         item {
             Text(
-                text = "SYSTEM / 13",
+                text = "MANAGE / 13",
                 fontSize = 10.sp,
                 letterSpacing = 1.6.sp,
                 fontFamily = FontFamily.Monospace,

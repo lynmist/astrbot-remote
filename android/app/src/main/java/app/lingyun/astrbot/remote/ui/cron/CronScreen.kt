@@ -50,7 +50,7 @@ fun CronScreen(viewModel: CronViewModel = hiltViewModel()) {
     ) {
         item {
             Text(
-                text = "SYSTEM / 11",
+                text = "MANAGE / 11",
                 fontSize = 10.sp,
                 letterSpacing = 1.6.sp,
                 fontFamily = FontFamily.Monospace,

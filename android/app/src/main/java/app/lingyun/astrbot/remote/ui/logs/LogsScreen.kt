@@ -71,7 +71,7 @@ fun LogsScreen(viewModel: LogsViewModel = hiltViewModel()) {
     ) {
         item {
             Text(
-                text = "SYSTEM / 10",
+                text = "MANAGE / 10",
                 fontSize = 10.sp,
                 letterSpacing = 1.6.sp,
                 fontFamily = FontFamily.Monospace,

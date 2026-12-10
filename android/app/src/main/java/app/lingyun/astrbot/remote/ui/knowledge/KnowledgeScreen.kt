@@ -56,7 +56,7 @@ fun KnowledgeScreen(
     ) {
         item {
             Text(
-                text = "SYSTEM / 20",
+                text = "MANAGE / 20",
                 fontSize = 10.sp,
                 letterSpacing = 1.6.sp,
                 fontFamily = FontFamily.Monospace,

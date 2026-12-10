@@ -49,7 +49,7 @@ fun ImScreen(viewModel: ImViewModel = hiltViewModel()) {
             .padding(horizontal = 20.dp, vertical = 24.dp),
     ) {
         Text(
-            text = "PUSH",
+            text = "MANAGE / 09",
             fontSize = 10.sp,
             letterSpacing = 1.6.sp,
             fontFamily = FontFamily.Monospace,

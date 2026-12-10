@@ -58,7 +58,7 @@ fun ConversationsScreen(
     ) {
         item {
             Text(
-                text = "DATA / 14",
+                text = "MANAGE / 14",
                 fontSize = 10.sp,
                 letterSpacing = 1.6.sp,
                 fontFamily = FontFamily.Monospace,

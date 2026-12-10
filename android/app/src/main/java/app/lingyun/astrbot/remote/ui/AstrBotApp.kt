@@ -49,6 +49,9 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+
+/** 底部 dock 的四个顶层页；其余路由都算二级页。 */
+private val TOP_LEVEL_ROUTES = setOf("links", "deck", "chat", "manage")
 import app.lingyun.astrbot.remote.ui.adapters.AdapterEditorScreen
 import app.lingyun.astrbot.remote.ui.adapters.AdaptersScreen
 import app.lingyun.astrbot.remote.ui.apikeys.ApiKeysScreen
@@ -94,30 +97,8 @@ fun AstrBotApp(
     val nav = rememberNavController()
     val backStack by nav.currentBackStackEntryAsState()
     val current = backStack?.destination?.route
-    val isSubPage = current == "about" ||
-        current?.startsWith("adapter") == true ||
-        current?.startsWith("plugin") == true ||
-        current?.startsWith("provider") == true ||
-        current?.startsWith("persona") == true ||
-        current?.startsWith("skill") == true ||
-        current == "mcp" ||
-        current == "market" ||
-        current == "im" ||
-        current == "logs" ||
-        current == "cron" ||
-        current == "apikeys" ||
-        current == "backups" ||
-        current == "system-config" ||
-        current == "config-profiles" ||
-        current == "commands" ||
-        current == "traces" ||
-        current == "sessions" ||
-        current == "knowledge" ||
-        current?.startsWith("knowledge-docs") == true ||
-        current?.startsWith("trace") == true ||
-        current?.startsWith("config-profile") == true ||
-        current?.startsWith("conversation") == true ||
-        current?.startsWith("connection") == true
+    // 只有四个 tab 是顶层；其余（含带参数的路由模板）都显示返回箭头并隐藏 dock。
+    val isSubPage = current != null && current !in TOP_LEVEL_ROUTES
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -150,9 +131,6 @@ fun AstrBotApp(
                 .padding(inner)
                 .fillMaxSize(),
         ) {
-            destinations
-                .filter { it.route != "links" && it.route != "deck" && it.route != "manage" && it.route != "chat" }
-                .forEach { dest -> composable(dest.route) { PlaceholderScreen(dest.label) } }
             composable("chat") {
                 ChatScreen(
                     onOpenConnections = {
@@ -161,28 +139,7 @@ fun AstrBotApp(
                 )
             }
             composable("manage") {
-                ManageScreen(
-                    onOpenAdapters = { nav.navigate("adapters") },
-                    onOpenProviders = { nav.navigate("providers") },
-                    onOpenPlugins = { nav.navigate("plugins") },
-                    onOpenPluginSources = { nav.navigate("plugin-sources") },
-                    onOpenPersonas = { nav.navigate("personas") },
-                    onOpenSkills = { nav.navigate("skills") },
-                    onOpenMcp = { nav.navigate("mcp") },
-                    onOpenMarket = { nav.navigate("market") },
-                    onOpenIm = { nav.navigate("im") },
-                    onOpenLogs = { nav.navigate("logs") },
-                    onOpenCron = { nav.navigate("cron") },
-                    onOpenApiKeys = { nav.navigate("apikeys") },
-                    onOpenBackups = { nav.navigate("backups") },
-                    onOpenConversations = { nav.navigate("conversations") },
-                    onOpenSystemConfig = { nav.navigate("system-config") },
-                    onOpenConfigProfiles = { nav.navigate("config-profiles") },
-                    onOpenCommands = { nav.navigate("commands") },
-                    onOpenTraces = { nav.navigate("traces") },
-                    onOpenSessions = { nav.navigate("sessions") },
-                    onOpenKnowledge = { nav.navigate("knowledge") },
-                )
+                ManageScreen(onOpen = { entry -> nav.navigate(entry.route) })
             }
             composable("plugin-sources") { PluginSourcesScreen() }
             composable("personas") { PersonasScreen() }
