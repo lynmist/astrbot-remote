@@ -37,21 +37,8 @@ data class ActiveUmosPayload(
     val umos: List<String> = emptyList(),
     @SerialName("umo_infos") val infos: List<UmoInfo> = emptyList(),
 ) {
-    fun labelOf(umo: String): String = infos.firstOrNull { it.umo == umo }?.title ?: umo
-}
-
-@Serializable
-data class UmoInfo(
-    val umo: String = "",
-    @SerialName("auto_name") val autoName: String? = null,
-    @SerialName("user_alias") val userAlias: String? = null,
-    @SerialName("display_name") val displayName: String? = null,
-) {
-    val title: String
-        get() = displayName?.takeIf { it.isNotBlank() }
-            ?: userAlias?.takeIf { it.isNotBlank() }
-            ?: autoName?.takeIf { it.isNotBlank() }
-            ?: umo
+    fun labelOf(umo: String): String =
+        infos.firstOrNull { it.umo == umo }?.title ?: umo
 }
 
 /** `GET /sessions/senders`：`_special: sender_id` 的候选，按昵称/ID 搜索由服务端做。 */

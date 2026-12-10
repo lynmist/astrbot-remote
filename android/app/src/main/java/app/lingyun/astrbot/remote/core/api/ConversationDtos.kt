@@ -49,7 +49,11 @@ data class UmoInfo(
     @SerialName("auto_name") val autoName: String = "",
     @SerialName("user_alias") val userAlias: String = "",
     @SerialName("display_name") val displayName: String = "",
-)
+) {
+    /** 选择器展示名：显示名 → 用户别名 → 自动名 → 原始 umo。 */
+    val title: String
+        get() = displayName.ifBlank { userAlias.ifBlank { autoName.ifBlank { umo } } }
+}
 
 @Serializable
 data class ConversationDetail(
