@@ -213,7 +213,7 @@ fun AstrBotApp(
             composable("system-config") { SystemConfigScreen() }
             composable("config-profiles") {
                 ConfigProfilesScreen(
-                    onOpen = { id -> nav.navigate("config-profile?id=$id") },
+                    onOpen = { id -> nav.navigate("config-profile?id=${Uri.encode(id)}") },
                 )
             }
             composable(
@@ -233,7 +233,7 @@ fun AstrBotApp(
             composable("commands") { CommandsScreen() }
             composable("sessions") { SessionsScreen() }
             composable("knowledge") {
-                KnowledgeScreen(onOpen = { kbId -> nav.navigate("knowledge-docs?kb=$kbId") })
+                KnowledgeScreen(onOpen = { kbId -> nav.navigate("knowledge-docs?kb=${Uri.encode(kbId)}") })
             }
             composable(
                 route = "knowledge-docs?kb={kb}",
@@ -248,7 +248,7 @@ fun AstrBotApp(
                 KnowledgeDocsScreen(kbId = entry.arguments?.getString("kb").orEmpty())
             }
             composable("traces") {
-                TracesScreen(onOpen = { id -> nav.navigate("trace?id=$id") })
+                TracesScreen(onOpen = { id -> nav.navigate("trace?id=${Uri.encode(id)}") })
             }
             composable(
                 route = "trace?id={id}",
@@ -264,7 +264,9 @@ fun AstrBotApp(
             }
             composable("conversations") {
                 ConversationsScreen(
-                    onOpen = { cid, uid -> nav.navigate("conversation?cid=$cid&uid=$uid") },
+                    onOpen = { cid, uid ->
+                        nav.navigate("conversation?cid=${Uri.encode(cid)}&uid=${Uri.encode(uid)}")
+                    },
                 )
             }
             composable(
@@ -289,7 +291,7 @@ fun AstrBotApp(
                 )
             }
             composable("plugins") {
-                PluginsScreen(onOpenPlugin = { id -> nav.navigate("plugin?pluginId=$id") })
+                PluginsScreen(onOpenPlugin = { id -> nav.navigate("plugin?pluginId=${Uri.encode(id)}") })
             }
             composable(
                 route = "plugin?pluginId={pluginId}",
@@ -304,8 +306,8 @@ fun AstrBotApp(
                 val pluginId = entry.arguments?.getString("pluginId").orEmpty()
                 PluginDetailScreen(
                     pluginId = pluginId,
-                    onOpenConfig = { nav.navigate("plugin/config?pluginId=$pluginId") },
-                    onOpenDoc = { nav.navigate("plugin/doc?pluginId=$pluginId") },
+                    onOpenConfig = { nav.navigate("plugin/config?pluginId=${Uri.encode(pluginId)}") },
+                    onOpenDoc = { nav.navigate("plugin/doc?pluginId=${Uri.encode(pluginId)}") },
                 )
             }
             composable(
@@ -334,7 +336,7 @@ fun AstrBotApp(
             }
             composable("providers") {
                 ProvidersScreen(
-                    onOpenSource = { id -> nav.navigate("provider?sourceId=$id") },
+                    onOpenSource = { id -> nav.navigate("provider?sourceId=${Uri.encode(id)}") },
                     onCreate = { nav.navigate("provider-new") },
                 )
             }
@@ -361,7 +363,7 @@ fun AstrBotApp(
                     onOpenConnections = {
                         nav.navigate("links") { launchSingleTop = true }
                     },
-                    onEdit = { id -> nav.navigate("adapter?botId=$id") },
+                    onEdit = { id -> nav.navigate("adapter?botId=${Uri.encode(id)}") },
                     onCreate = { nav.navigate("adapter?botId=") },
                 )
             }
@@ -389,7 +391,7 @@ fun AstrBotApp(
             }
             composable("links") {
                 ConnectionsScreen(
-                    onEdit = { id -> nav.navigate("connection?id=" + (id ?: "")) },
+                    onEdit = { id -> nav.navigate("connection?id=" + Uri.encode(id ?: "")) },
                 )
             }
             composable(
