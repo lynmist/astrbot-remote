@@ -28,6 +28,8 @@ data class Profile(
     val jwt: String? = null,
     val jwtExpiresAt: Long? = null,
     val trustedDevice: Boolean = false,
+    /** 服务端下发的 `astrbot_totp_trusted_device`，登录时回送可跳过二次验证。 */
+    val trustedDeviceToken: String? = null,
     /** 自签名证书的 SHA-256 指纹；为空表示走系统默认校验。 */
     val certFingerprint: String? = null,
 ) {

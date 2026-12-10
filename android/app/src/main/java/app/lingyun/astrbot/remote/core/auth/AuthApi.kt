@@ -32,6 +32,8 @@ data class AdminSession(
     val token: String,
     val cookie: String?,
     val username: String,
+    /** 勾选「记住此设备」时服务端下发的 30 天设备令牌，下次登录原样回送可跳过 TOTP。 */
+    val trustedDeviceToken: String? = null,
 )
 
 /**
@@ -45,16 +47,22 @@ class AuthApi(private val client: AstrClient) {
         password: String,
         code: String? = null,
         trustDevice: Boolean = true,
+        trustedDeviceToken: String? = null,
     ): AdminSession {
         val body = AstrClient.json.encodeToString(
             LoginRequest.serializer(),
             LoginRequest(username, password, code, trustDevice),
         )
 
+        val headers = trustedDeviceToken?.takeIf { it.isNotBlank() }
+            ?.let { mapOf("Cookie" to "$TRUSTED_DEVICE_COOKIE=$it") }
+            ?: emptyMap()
+
         val response = client.postWithHeaders(
             path = "api/v1/auth/login",
             body = body,
             serializer = LoginPayload.serializer(),
+            headers = headers,
         )
 
         val cookie = response.headers.values("Set-Cookie")
@@ -62,10 +70,16 @@ class AuthApi(private val client: AstrClient) {
             ?.removePrefix("$JWT_COOKIE=")
             ?.substringBefore(";")
 
+        val trustedToken = response.headers.values("Set-Cookie")
+            .firstOrNull { it.startsWith("$TRUSTED_DEVICE_COOKIE=") }
+            ?.removePrefix("$TRUSTED_DEVICE_COOKIE=")
+            ?.substringBefore(";")
+
         return AdminSession(
             token = response.data.token,
             cookie = cookie,
             username = response.data.username,
+            trustedDeviceToken = trustedToken,
         )
     }
 
@@ -76,5 +90,8 @@ class AuthApi(private val client: AstrClient) {
 
     companion object {
         const val JWT_COOKIE = AstrClient.JWT_COOKIE
+
+        /** 与服务端 `astrbot/core/utils/totp.py` 的常量保持一致。 */
+        const val TRUSTED_DEVICE_COOKIE = "astrbot_totp_trusted_device"
     }
 }

@@ -14,7 +14,7 @@
 
 ## 仍然没做（M1 / M2 / M3 范围内）
 
-- M1：设备信任只存开关，还没在重登时回送服务端设备 cookie（`astrbot_totp_trusted_device`，30 天）；file scope 已补探测。
+- M1：设备信任已能复用服务端 `astrbot_totp_trusted_device`（30 天）：登录后保存、重登/静默续期时回送；自签证书与 file scope 都已补。
 - 人格：只能上下移，没有跟手拖拽；文件夹重命名/移动父级没做。
 - Skills：文件读写（`/skills/files`、`/skills/file`）与 neo 候选/发布没接；ZIP 安装、启停、删除已完成。
 - 插件市场：安装仍是提交后轮询，没有服务端日志流。

@@ -182,6 +182,7 @@ class ConnectionsViewModel @Inject constructor(
                     password = password,
                     code = code?.trim()?.takeIf { it.isNotEmpty() },
                     trustDevice = trustDevice,
+                    trustedDeviceToken = profile.trustedDeviceToken,
                 )
                 val updated = profile.copy(
                     adminUsername = username.trim(),
@@ -189,6 +190,8 @@ class ConnectionsViewModel @Inject constructor(
                     trustedDevice = trustDevice,
                     jwt = session.token,
                     jwtExpiresAt = System.currentTimeMillis() + JWT_TTL_MS,
+                    // 服务端这次没发新设备令牌就保留旧的，别把已信任设备弄丢。
+                    trustedDeviceToken = session.trustedDeviceToken ?: profile.trustedDeviceToken,
                 )
                 store.upsert(updated)
                 message.value = "管理员会话已建立"
@@ -272,12 +275,15 @@ class ConnectionsViewModel @Inject constructor(
         val session = AuthApi(client).login(
             username = profile.adminUsername!!,
             password = profile.adminPassword!!,
+            trustDevice = profile.trustedDevice,
+            trustedDeviceToken = profile.trustedDeviceToken,
         )
-        // 只改 jwt 两个字段，不用旧快照整条覆盖：登录期间用户可能刚改过地址或 Key。
+        // 只改 jwt / 设备令牌几个字段，不用旧快照整条覆盖：登录期间用户可能刚改过地址或 Key。
         return store.update(profile.id) { current ->
             current.copy(
                 jwt = session.token,
                 jwtExpiresAt = System.currentTimeMillis() + JWT_TTL_MS,
+                trustedDeviceToken = session.trustedDeviceToken ?: current.trustedDeviceToken,
             )
         } ?: profile
     }

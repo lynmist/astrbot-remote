@@ -63,6 +63,7 @@ class AuthApiTest {
         assertEquals("jwt-abc", session.token)
         assertEquals("jwt-abc", session.cookie)
         assertEquals("admin", session.username)
+        assertNull(session.trustedDeviceToken)
 
         val recorded = server.takeRequest()
         assertEquals("POST", recorded.method)
@@ -74,6 +75,33 @@ class AuthApiTest {
         assertTrue(body.contains("\"username\":\"admin\""))
         assertTrue(body.contains("\"password\":\"pw\""))
         assertTrue(body.contains("\"trust_device_flag\":true"))
+    }
+
+    @Test
+    fun `trusted device cookie is sent back and refreshed`() {
+        server.enqueue(
+            json(
+                """{"status":"ok","message":null,"data":{"token":"jwt-abc","username":"admin"}}""",
+            )
+                .addHeader(
+                    "Set-Cookie",
+                    "astrbot_totp_trusted_device=dev-new; Path=/api/auth; HttpOnly; Max-Age=2592000; SameSite=Strict",
+                )
+                .addHeader(
+                    "Set-Cookie",
+                    "astrbot_dashboard_jwt=jwt-abc; Path=/; HttpOnly; Max-Age=604800; SameSite=Strict",
+                ),
+        )
+
+        val session = runBlocking {
+            auth().login("admin", "pw", trustDevice = true, trustedDeviceToken = "dev-old")
+        }
+
+        assertEquals("dev-new", session.trustedDeviceToken)
+        assertEquals("jwt-abc", session.token)
+
+        val recorded = server.takeRequest()
+        assertEquals("astrbot_totp_trusted_device=dev-old", recorded.getHeader("Cookie"))
     }
 
     @Test

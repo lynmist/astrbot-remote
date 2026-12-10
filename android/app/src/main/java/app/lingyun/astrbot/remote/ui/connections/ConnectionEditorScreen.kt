@@ -242,7 +242,7 @@ fun ConnectionEditorScreen(
             )
         }
         Text(
-            text = "登录时带 trust_device_flag，之后尽量免二次验证。",
+            text = "登录时带 trust_device_flag；服务端下发的设备令牌会保存，下次登录自动回送并跳过二次验证。",
             fontSize = 10.sp,
             lineHeight = 14.sp,
             color = colors.onSurfaceVariant,

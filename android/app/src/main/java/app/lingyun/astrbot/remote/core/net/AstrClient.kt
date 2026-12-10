@@ -38,13 +38,14 @@ class AstrClient(
         scope: String? = null,
     ): T = execute("POST", path, body, serializer, scope).data
 
-    /** 登录要读 `Set-Cookie`，所以保留响应头。 */
+    /** 登录要读 `Set-Cookie`，所以保留响应头；[headers] 用于带上设备信任 cookie。 */
     suspend fun <T> postWithHeaders(
         path: String,
         body: String?,
         serializer: KSerializer<T>,
         scope: String? = null,
-    ): AstrResponse<T> = execute("POST", path, body, serializer, scope)
+        headers: Map<String, String> = emptyMap(),
+    ): AstrResponse<T> = execute("POST", path, body, serializer, scope, headers)
     suspend fun <T> patch(
         path: String,
         body: String?,
@@ -71,6 +72,7 @@ class AstrClient(
         body: String?,
         serializer: KSerializer<T>,
         scope: String?,
+        headers: Map<String, String> = emptyMap(),
     ): AstrResponse<T> = withContext(Dispatchers.IO) {
         val url = baseUrl.resolve(path.removePrefix("/"))
             ?: throw AstrException.InvalidBaseUrl("$baseUrl 无法拼出 $path")
@@ -83,6 +85,7 @@ class AstrClient(
             is AstrCredential.Session -> builder.header("Cookie", "$JWT_COOKIE=${credential.jwt}")
             AstrCredential.None -> Unit
         }
+        headers.forEach { (name, value) -> builder.header(name, value) }
         when (method) {
             "GET" -> builder.get()
             "PATCH" -> builder.patch((body ?: "").toRequestBody(JSON_MEDIA))
