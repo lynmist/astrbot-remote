@@ -60,6 +60,13 @@ gradle :app:testDebugUnitTest
 
 CI 在 assemble 之前先跑这段，失败时把测试报告作为 artifact 上传。
 
+## 文档
+
+- `docs/chat-api-spec.md`：聊天 SSE、附件与 resume 契约
+- `docs/m1-m3-gaps.md`：M1–M3 缺口与时间线
+- `docs/m4-gaps.md`：M4–M6 缺口、工程债与已知边界
+- `docs/plugin-config-and-neo.md`：插件配置字段（dict / template_list / file）与 Neo 技能
+
 ## 路线
 
 - M0 骨架 + CI 出包（完成）
