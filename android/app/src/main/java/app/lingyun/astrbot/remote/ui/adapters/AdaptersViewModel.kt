@@ -6,16 +6,12 @@ import app.lingyun.astrbot.remote.core.api.AstrApi
 import app.lingyun.astrbot.remote.core.api.BotConfig
 import app.lingyun.astrbot.remote.core.api.BotType
 import app.lingyun.astrbot.remote.core.api.PlatformStat
-import app.lingyun.astrbot.remote.core.net.AstrBaseUrl
-import app.lingyun.astrbot.remote.core.net.AstrClient
-import app.lingyun.astrbot.remote.core.net.AstrCredential
+import app.lingyun.astrbot.remote.core.conn.ActiveConnection
 import app.lingyun.astrbot.remote.core.net.AstrException
-import app.lingyun.astrbot.remote.core.net.PinnedTls
 import app.lingyun.astrbot.remote.core.profile.ProfileStore
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
@@ -130,27 +126,7 @@ class AdaptersViewModel @Inject constructor(
         _state.update { it.copy(message = null) }
     }
 
-    private suspend fun currentApi(): AstrApi? {
-        val profiles = store.profiles().first()
-        val activeId = store.activeId().first()
-        val profile = profiles.firstOrNull { it.id == activeId } ?: profiles.firstOrNull() ?: return null
-        val credential = when {
-            profile.hasAdmin -> AstrCredential.Session(profile.jwt!!)
-            profile.hasApiKey -> AstrCredential.ApiKey(profile.apiKey!!)
-            else -> AstrCredential.None
-        }
-        return try {
-            AstrApi(
-                AstrClient(
-                    AstrBaseUrl.parse(profile.baseUrl),
-                    credential,
-                    PinnedTls.client(http, profile.certFingerprint),
-                ),
-            )
-        } catch (e: AstrException) {
-            null
-        }
-    }
+    private suspend fun currentApi(): AstrApi? = ActiveConnection.session(store, http)?.api
 
     private fun typeTitle(type: String, types: List<BotType>): String =
         types.firstOrNull { it.type == type }?.title ?: type

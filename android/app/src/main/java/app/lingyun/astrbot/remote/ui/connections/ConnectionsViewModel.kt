@@ -2,8 +2,8 @@ package app.lingyun.astrbot.remote.ui.connections
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import app.lingyun.astrbot.remote.core.api.AstrApi
 import app.lingyun.astrbot.remote.core.auth.AuthApi
+import app.lingyun.astrbot.remote.core.conn.ActiveConnection
 import app.lingyun.astrbot.remote.core.conn.ConnectionProbe
 import app.lingyun.astrbot.remote.core.conn.ProbeResult
 import app.lingyun.astrbot.remote.core.net.AstrBaseUrl
@@ -137,15 +137,7 @@ class ConnectionsViewModel @Inject constructor(
             busy.value = true
             message.value = null
             try {
-                val base = AstrBaseUrl.parse(profile.baseUrl)
-                val credential = when {
-                    profile.hasAdmin -> AstrCredential.Session(profile.jwt!!)
-                    profile.hasApiKey -> AstrCredential.ApiKey(profile.apiKey!!)
-                    else -> AstrCredential.None
-                }
-                val api = AstrApi(
-                    AstrClient(base, credential, PinnedTls.client(http, profile.certFingerprint)),
-                )
+                val api = ActiveConnection.session(profile, http).api
                 val result = ConnectionProbe.run(api)
                 message.value = when {
                     !result.reachable -> "地址不通"
@@ -289,17 +281,7 @@ class ConnectionsViewModel @Inject constructor(
     }
 
     private suspend fun runProbe(profile: Profile): ProbeResult = try {
-        val credential = when {
-            profile.hasAdmin -> AstrCredential.Session(profile.jwt!!)
-            profile.hasApiKey -> AstrCredential.ApiKey(profile.apiKey!!)
-            else -> AstrCredential.None
-        }
-        val client = AstrClient(
-            baseUrl = AstrBaseUrl.parse(profile.baseUrl),
-            credential = credential,
-            http = PinnedTls.client(http, profile.certFingerprint),
-        )
-        val api = AstrApi(client)
+        val api = ActiveConnection.session(profile, http).api
         val base = ConnectionProbe.run(api)
         if (!base.reachable) {
             base

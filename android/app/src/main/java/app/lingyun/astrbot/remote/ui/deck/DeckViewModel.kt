@@ -2,18 +2,13 @@ package app.lingyun.astrbot.remote.ui.deck
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import app.lingyun.astrbot.remote.core.api.AstrApi
 import app.lingyun.astrbot.remote.core.api.SystemStats
-import app.lingyun.astrbot.remote.core.net.AstrBaseUrl
-import app.lingyun.astrbot.remote.core.net.AstrClient
-import app.lingyun.astrbot.remote.core.net.AstrCredential
+import app.lingyun.astrbot.remote.core.conn.ActiveConnection
 import app.lingyun.astrbot.remote.core.net.AstrException
-import app.lingyun.astrbot.remote.core.net.PinnedTls
 import app.lingyun.astrbot.remote.core.profile.ProfileStore
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
@@ -45,9 +40,7 @@ class DeckViewModel @Inject constructor(
     fun refresh() {
         viewModelScope.launch {
             val current = ++round
-            val profiles = store.profiles().first()
-            val activeId = store.activeId().first()
-            val profile = profiles.firstOrNull { it.id == activeId } ?: profiles.firstOrNull()
+            val profile = ActiveConnection.profile(store)
             if (profile == null) {
                 _state.value = UiState(error = "还没有连接")
                 return@launch
@@ -55,24 +48,12 @@ class DeckViewModel @Inject constructor(
 
             _state.update { it.copy(profileName = profile.name, loading = true) }
 
-            val credential = when {
-                profile.hasAdmin -> AstrCredential.Session(profile.jwt!!)
-                profile.hasApiKey -> AstrCredential.ApiKey(profile.apiKey!!)
-                else -> AstrCredential.None
-            }
-
-            val api = try {
-                AstrApi(
-                    AstrClient(
-                        AstrBaseUrl.parse(profile.baseUrl),
-                        credential,
-                        PinnedTls.client(http, profile.certFingerprint),
-                    ),
-                )
-            } catch (e: AstrException) {
+            val session = runCatching { ActiveConnection.session(profile, http) }.getOrNull()
+            if (session == null) {
                 _state.update { it.copy(loading = false, error = "地址无效") }
                 return@launch
             }
+            val api = session.api
 
             val started = System.nanoTime()
             val startTime = runCatching { api.startTime() }.getOrNull()
