@@ -49,9 +49,6 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
-
-/** 底部 dock 的四个顶层页；其余路由都算二级页。 */
-private val TOP_LEVEL_ROUTES = setOf("links", "deck", "chat", "manage")
 import app.lingyun.astrbot.remote.ui.adapters.AdapterEditorScreen
 import app.lingyun.astrbot.remote.ui.adapters.AdaptersScreen
 import app.lingyun.astrbot.remote.ui.apikeys.ApiKeysScreen
@@ -88,6 +85,9 @@ import app.lingyun.astrbot.remote.ui.skills.SkillFilesScreen
 import app.lingyun.astrbot.remote.ui.skills.SkillsScreen
 import app.lingyun.astrbot.remote.ui.traces.TraceDetailScreen
 import app.lingyun.astrbot.remote.ui.traces.TracesScreen
+
+/** 底部 dock 的四个顶层页；其余路由都算二级页。 */
+private val TOP_LEVEL_ROUTES = setOf("links", "deck", "chat", "manage")
 
 @Composable
 fun AstrBotApp(
