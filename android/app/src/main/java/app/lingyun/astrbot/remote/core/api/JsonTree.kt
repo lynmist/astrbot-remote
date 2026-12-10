@@ -22,8 +22,13 @@ object JsonTree {
         if (path.isEmpty()) return value as? JsonObject ?: root
         val head = path.first()
         val rest = path.drop(1)
-        val child = root[head] as? JsonObject ?: JsonObject(emptyMap())
-        val updated = set(child, rest, value)
+        // 路径末尾必须直接把 value 放进去；早先的实现会在这里写成一个空对象，
+        // 插件配置里所有标量字段都会被悄悄改成 `{}`。
+        val updated = if (rest.isEmpty()) {
+            value
+        } else {
+            set(root[head] as? JsonObject ?: JsonObject(emptyMap()), rest, value)
+        }
         return JsonObject(root.toMutableMap().apply { put(head, updated) })
     }
 
