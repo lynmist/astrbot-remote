@@ -1,5 +1,6 @@
 package app.lingyun.astrbot.remote.ui
 
+import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -80,6 +81,7 @@ import app.lingyun.astrbot.remote.ui.providers.ProviderDetailScreen
 import app.lingyun.astrbot.remote.ui.providers.ProviderSourceNewScreen
 import app.lingyun.astrbot.remote.ui.providers.ProvidersScreen
 import app.lingyun.astrbot.remote.ui.sessions.SessionsScreen
+import app.lingyun.astrbot.remote.ui.skills.SkillFilesScreen
 import app.lingyun.astrbot.remote.ui.skills.SkillsScreen
 import app.lingyun.astrbot.remote.ui.traces.TraceDetailScreen
 import app.lingyun.astrbot.remote.ui.traces.TracesScreen
@@ -184,7 +186,23 @@ fun AstrBotApp(
             }
             composable("plugin-sources") { PluginSourcesScreen() }
             composable("personas") { PersonasScreen() }
-            composable("skills") { SkillsScreen() }
+            composable("skills") {
+                SkillsScreen(
+                    onOpenSkill = { name -> nav.navigate("skill-files?name=${Uri.encode(name)}") },
+                )
+            }
+            composable(
+                route = "skill-files?name={name}",
+                arguments = listOf(
+                    navArgument("name") {
+                        type = NavType.StringType
+                        nullable = true
+                        defaultValue = ""
+                    },
+                ),
+            ) { entry ->
+                SkillFilesScreen(skillName = entry.arguments?.getString("name").orEmpty())
+            }
             composable("mcp") { McpScreen() }
             composable("market") { MarketScreen() }
             composable("im") { ImScreen() }

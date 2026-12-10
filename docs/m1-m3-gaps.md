@@ -12,13 +12,15 @@
 >
 > 2026-12-10（`debcfcb` + `c89fb95`）：M1–M3 收尾批次。Skills 本地 ZIP 安装（`POST /skills`）；提供商模型条目新建/编辑（id 固定 `来源/模型名`，编辑只回写 id/model/enable）；人格上下移排序（`POST /personas/reorder`，只在「全部」视图里可用）与子文件夹（`/personas/tree` 拍平 + `parent_id` 新建）；插件 `_special` 选择器（select_provider* / umo / sender_id）；市场分类与插件文案 i18n（zh-CN → zh → 默认）；`file` scope 探测。同批修了评审发现的硬伤：SSE 被 `callTimeout(30s)` 掐断、上传/下载超时与半截文件、`config:null` 时保存会清空插件配置、JWT 过期仍压住 API Key、静默重登用旧快照覆盖连接档案、自签证书按 IP 访问时主机名校验失败、聊天不自动滚底/输入框被键盘挡住/选文件在主线程读、状态栏图标与 App 内主题不一致；`JsonTree.set` 写入标量时写成空对象的问题由新单测抓出并修复。工程侧把 1177 行的 `AstrApi` 拆成 13 个域接口 + 门面（`by` 委托，调用方零改动），URL 编码收敛到 `UrlCodec`。
 
+> 2026-12-10（`d0b5a81` 起）：M1–M3 继续收尾。设备信任 cookie 复用；Skills 文件浏览与文本编辑（`/skills/files`、`/skills/file`，插件内置技能只读）；技能行新增「文件」入口；MCP 启停路径按段编码。下一轮只剩 neo 候选/发布这类边角。
+
 ## 仍然没做（M1 / M2 / M3 范围内）
 
-- M1：设备信任已能复用服务端 `astrbot_totp_trusted_device`（30 天）：登录后保存、重登/静默续期时回送；自签证书与 file scope 都已补。
+- M1：无（设备信任 cookie 已闭环）。
 - 人格：只能上下移，没有跟手拖拽；文件夹重命名/移动父级没做。
-- Skills：文件读写（`/skills/files`、`/skills/file`）与 neo 候选/发布没接；ZIP 安装、启停、删除已完成。
+- Skills：neo 候选/发布（`/skills/neo/*`）没接；文件浏览、文本编辑、ZIP 安装、启停、删除已完成。
 - 插件市场：安装仍是提交后轮询，没有服务端日志流。
-- 插件配置：`dict` / `template_list` 用 JSON 编辑框，`file` 仍是文本路径；`_special` 目前覆盖 provider / umo / sender_id 三类。
+- 插件配置：`dict` / `template_list` 用 JSON 编辑框，`file` 仍是文本路径；`_special` 覆盖 provider / umo / sender_id 三类。
 - 插件 WebView 页面仍属于 M6。
 - 适配器测试按钮仍不做：4.30.3 的 `POST /bots/{id}/test` 固定返回 `unsupported`。
 
@@ -26,9 +28,9 @@
 
 | 里程碑 | 状态 | 一句话 |
 |---|---|---|
-| M1 连接与认证 | 可用 | 多连接、Keystore 凭据、API Key + 管理员会话、探测、静默续期、逐 scope（含 file）都通了 |
+| M1 连接与认证 | 完成 | 多连接、Keystore 凭据、API Key + 管理员会话、探测、静默续期、逐 scope（含 file）、设备信任 cookie |
 | M2 总览 / 适配器 / 提供商 | 完成 | 三类页面读写齐全，模型条目可新建/编辑/删除 |
-| M3 插件 / 人格 / MCP / Skills | 完成（Skills 文件树除外） | 插件全链路；人格文件夹/排序；MCP CRUD+测试；Skills 安装/启停/删除 |
+| M3 插件 / 人格 / MCP / Skills | 完成（neo 除外） | 插件全链路；人格文件夹/排序；MCP CRUD+测试；Skills 安装/启停/删除/文件编辑 |
 
 ## M1：连接与认证
 

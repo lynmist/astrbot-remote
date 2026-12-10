@@ -18,6 +18,15 @@ interface ToolEndpoints {
 
     suspend fun deleteSkill(skillName: String)
 
+    /** 技能目录：`path=""` 是根目录，目录项用返回的 `path` 继续下钻。 */
+    suspend fun skillFiles(skillName: String, path: String = ""): SkillEntriesPayload
+
+    /** 读技能里的文本文件；非文本 / 过大 / 插件内置只读文件由服务端拒绝。 */
+    suspend fun skillFile(skillName: String, path: String): SkillFilePayload
+
+    /** 写回技能文件：服务端按 `skill_name` + `path` 定位，只接受可编辑的文本文件。 */
+    suspend fun saveSkillFile(skillName: String, path: String, content: String)
+
     /** MCP 挂在 tools.py 下，返回结构同样按原始 JSON 取。 */
     suspend fun mcpServersRaw(): JsonElement
 
@@ -75,6 +84,34 @@ internal class ToolApi(private val client: AstrClient) : ToolEndpoints {
         )
     }
 
+    override suspend fun skillFiles(skillName: String, path: String): SkillEntriesPayload = client.get(
+        path = "api/v1/skills/files?skill_name=${queryParam(skillName)}&path=${queryParam(path)}",
+        serializer = SkillEntriesPayload.serializer(),
+        scope = "skill",
+    )
+
+    override suspend fun skillFile(skillName: String, path: String): SkillFilePayload = client.get(
+        path = "api/v1/skills/file?skill_name=${queryParam(skillName)}&path=${queryParam(path)}",
+        serializer = SkillFilePayload.serializer(),
+        scope = "skill",
+    )
+
+    override suspend fun saveSkillFile(skillName: String, path: String, content: String) {
+        client.put(
+            path = "api/v1/skills/file",
+            body = AstrClient.json.encodeToString(
+                JsonObject.serializer(),
+                buildJsonObject {
+                    put("skill_name", JsonPrimitive(skillName))
+                    put("path", JsonPrimitive(path))
+                    put("content", JsonPrimitive(content))
+                },
+            ),
+            serializer = JsonObject.serializer(),
+            scope = "skill",
+        )
+    }
+
     override suspend fun mcpServersRaw(): JsonElement = client.get(
         path = "api/v1/mcp/servers",
         serializer = JsonElement.serializer(),
@@ -83,7 +120,7 @@ internal class ToolApi(private val client: AstrClient) : ToolEndpoints {
 
     override suspend fun setMcpEnabled(serverName: String, enabled: Boolean) {
         client.patch(
-            path = "api/v1/mcp/servers/$serverName/enabled",
+            path = "api/v1/mcp/servers/${pathSegment(serverName)}/enabled",
             body = AstrClient.json.encodeToString(EnabledPatch.serializer(), EnabledPatch(enabled)),
             serializer = JsonObject.serializer(),
             scope = "mcp",

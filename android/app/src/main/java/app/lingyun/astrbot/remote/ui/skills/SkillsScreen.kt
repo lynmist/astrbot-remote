@@ -37,7 +37,10 @@ import app.lingyun.astrbot.remote.ui.common.readUriBytes
 import kotlinx.coroutines.launch
 
 @Composable
-fun SkillsScreen(viewModel: SkillsViewModel = hiltViewModel()) {
+fun SkillsScreen(
+    onOpenSkill: (String) -> Unit = {},
+    viewModel: SkillsViewModel = hiltViewModel(),
+) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val colors = MaterialTheme.colorScheme
     val context = LocalContext.current
@@ -145,6 +148,9 @@ fun SkillsScreen(viewModel: SkillsViewModel = hiltViewModel()) {
                             checked = active,
                             onCheckedChange = { viewModel.toggle(row) },
                         )
+                    }
+                    TextButton(onClick = { onOpenSkill(row.name) }) {
+                        Text("文件", fontSize = 10.sp)
                     }
                     TextButton(
                         onClick = { pendingDelete = row },
