@@ -5,7 +5,10 @@ import androidx.lifecycle.viewModelScope
 import app.lingyun.astrbot.remote.core.api.AstrApi
 import app.lingyun.astrbot.remote.core.api.JsonTree
 import app.lingyun.astrbot.remote.core.conn.ActiveConnection
+import app.lingyun.astrbot.remote.core.net.AstrBaseUrl
 import app.lingyun.astrbot.remote.core.net.AstrException
+import app.lingyun.astrbot.remote.core.net.FileUploader
+import app.lingyun.astrbot.remote.core.net.PinnedTls
 import app.lingyun.astrbot.remote.core.profile.ProfileStore
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -14,6 +17,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonArray
 import okhttp3.OkHttpClient
 import javax.inject.Inject
 
@@ -22,6 +27,15 @@ class PluginConfigViewModel @Inject constructor(
     private val store: ProfileStore,
     private val http: OkHttpClient,
 ) : ViewModel() {
+
+    data class FileDialog(
+        val keyPath: List<String>,
+        val files: List<String> = emptyList(),
+        val selected: List<String> = emptyList(),
+        val loading: Boolean = true,
+        val uploading: Boolean = false,
+        val error: String? = null,
+    )
 
     data class UiState(
         val loading: Boolean = true,
@@ -34,6 +48,7 @@ class PluginConfigViewModel @Inject constructor(
         val providerOptions: List<PickerOption> = emptyList(),
         val umoOptions: List<PickerOption> = emptyList(),
         val senderOptions: List<PickerOption> = emptyList(),
+        val fileDialog: FileDialog? = null,
         val saving: Boolean = false,
         val message: String? = null,
         val error: String? = null,
@@ -131,6 +146,149 @@ class PluginConfigViewModel @Inject constructor(
     fun update(path: List<String>, value: JsonElement) {
         _state.update { it.copy(config = JsonTree.set(it.config, path, value), message = null) }
     }
+
+    // ---- file 字段：服务端有独立的 config-files 上传/删除接口，配置里只存相对路径 ----
+
+    fun openFiles(keyPath: List<String>) {
+        val current = _state.value
+        if (current.pluginId.isBlank()) return
+        val selected = JsonTree.stringsOf(JsonTree.get(current.config, keyPath))
+        _state.update {
+            it.copy(
+                fileDialog = FileDialog(
+                    keyPath = keyPath,
+                    selected = selected,
+                    loading = true,
+                ),
+            )
+        }
+        viewModelScope.launch {
+            val api = ActiveConnection.api(store, http)
+            if (api == null) {
+                _state.update {
+                    it.copy(fileDialog = it.fileDialog?.copy(loading = false, error = "还没有可用的连接"))
+                }
+                return@launch
+            }
+            val result = runCatching {
+                api.pluginConfigFiles(current.pluginId, keyPath.joinToString("."))
+            }
+            _state.update { state ->
+                val dialog = state.fileDialog ?: return@update state
+                state.copy(
+                    fileDialog = dialog.copy(
+                        loading = false,
+                        files = result.getOrElse { emptyList() },
+                        error = result.exceptionOrNull()?.message,
+                    ),
+                )
+            }
+        }
+    }
+
+    /** 勾选/取消就是把路径写回 config；文件本身仍在服务端。 */
+    fun toggleFile(path: String, checked: Boolean) {
+        _state.update { state ->
+            val dialog = state.fileDialog ?: return@update state
+            val selected = if (checked) (dialog.selected + path).distinct() else dialog.selected - path
+            state.copy(
+                fileDialog = dialog.copy(selected = selected),
+                config = JsonTree.set(
+                    state.config,
+                    dialog.keyPath,
+                    buildJsonArray { selected.forEach { add(JsonPrimitive(it)) } },
+                ),
+            )
+        }
+    }
+
+    fun deleteFile(path: String) {
+        val current = _state.value
+        val dialog = current.fileDialog ?: return
+        if (dialog.uploading) return
+        viewModelScope.launch {
+            val api = ActiveConnection.api(store, http) ?: return@launch
+            try {
+                api.deletePluginConfigFile(current.pluginId, dialog.keyPath.joinToString("."), path)
+                _state.update { state ->
+                    val d = state.fileDialog ?: return@update state
+                    val selected = d.selected - path
+                    state.copy(
+                        fileDialog = d.copy(files = d.files - path, selected = selected),
+                        config = JsonTree.set(
+                            state.config,
+                            d.keyPath,
+                            buildJsonArray { selected.forEach { add(JsonPrimitive(it)) } },
+                        ),
+                        message = "已删除 $path",
+                    )
+                }
+            } catch (e: AstrException) {
+                _state.update {
+                    it.copy(fileDialog = it.fileDialog?.copy(error = e.message ?: "删除文件失败"))
+                }
+            }
+        }
+    }
+
+    fun uploadFile(bytes: ByteArray, filename: String) {
+        val current = _state.value
+        val dialog = current.fileDialog ?: return
+        if (dialog.uploading) return
+        _state.update { it.copy(fileDialog = it.fileDialog?.copy(uploading = true, error = null)) }
+        viewModelScope.launch {
+            val profile = ActiveConnection.profile(store)
+            if (profile == null) {
+                _state.update {
+                    it.copy(fileDialog = it.fileDialog?.copy(uploading = false, error = "还没有可用的连接"))
+                }
+                return@launch
+            }
+            val base = runCatching { AstrBaseUrl.parse(profile.baseUrl) }.getOrNull()
+            if (base == null) {
+                _state.update {
+                    it.copy(fileDialog = it.fileDialog?.copy(uploading = false, error = "连接地址无效"))
+                }
+                return@launch
+            }
+            runCatching {
+                FileUploader(PinnedTls.client(http, profile.certFingerprint)).uploadPluginConfigFile(
+                    baseUrl = base,
+                    headers = ActiveConnection.authHeaders(profile),
+                    pluginId = current.pluginId,
+                    configKey = dialog.keyPath.joinToString("."),
+                    bytes = bytes,
+                    filename = filename,
+                )
+            }.onSuccess { uploaded ->
+                _state.update { state ->
+                    val d = state.fileDialog ?: return@update state
+                    val selected = (d.selected + uploaded).distinct()
+                    val files = (d.files + uploaded).distinct()
+                    state.copy(
+                        fileDialog = d.copy(files = files, selected = selected, uploading = false),
+                        config = JsonTree.set(
+                            state.config,
+                            d.keyPath,
+                            buildJsonArray { selected.forEach { add(JsonPrimitive(it)) } },
+                        ),
+                        message = "已上传 ${uploaded.joinToString()}",
+                    )
+                }
+            }.onFailure { error ->
+                _state.update {
+                    it.copy(
+                        fileDialog = it.fileDialog?.copy(
+                            uploading = false,
+                            error = error.message ?: "上传失败",
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    fun closeFiles() = _state.update { it.copy(fileDialog = null) }
 
     fun save() {
         val current = _state.value

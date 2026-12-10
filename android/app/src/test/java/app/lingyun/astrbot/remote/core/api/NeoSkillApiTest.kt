@@ -125,4 +125,23 @@ class NeoSkillApiTest {
         assertEquals("/api/v1/skills/neo/rollback", recorded.path)
         assertTrue(recorded.body.readUtf8().contains("\"release_id\":\"rel_1\""))
     }
+
+    @Test
+    fun `deleting a candidate and a release uses their own endpoints`() {
+        server.enqueue(json("""{"status":"ok","data":{}}"""))
+        server.enqueue(json("""{"status":"ok","data":{}}"""))
+
+        runBlocking {
+            api().deleteNeoCandidate("cand_1")
+            api().deleteNeoRelease("rel_1")
+        }
+
+        val candidate = server.takeRequest()
+        assertEquals("/api/v1/skills/neo/candidates/delete", candidate.path)
+        assertTrue(candidate.body.readUtf8().contains("\"candidate_id\":\"cand_1\""))
+
+        val release = server.takeRequest()
+        assertEquals("/api/v1/skills/neo/releases/delete", release.path)
+        assertTrue(release.body.readUtf8().contains("\"release_id\":\"rel_1\""))
+    }
 }

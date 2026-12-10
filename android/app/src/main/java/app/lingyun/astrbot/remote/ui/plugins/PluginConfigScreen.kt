@@ -105,6 +105,7 @@ fun PluginConfigScreen(
                     path = listOf(spec.key),
                     depth = 0,
                     onSet = viewModel::update,
+                    onManageFiles = viewModel::openFiles,
                 )
             }
 
@@ -135,11 +136,22 @@ fun PluginConfigScreen(
                 }
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    text = "保存后插件会热重载。dict / template_list / file 字段保持原值，需要在桌面端编辑。",
+                    text = "保存后插件会热重载。dict / template_list 可视化编辑，file 可上传与选择；" +
+                        "其余未知类型仍按原值回传。",
                     fontSize = 10.sp,
                     color = colors.onSurfaceVariant,
                 )
             }
         }
+    }
+
+    state.fileDialog?.let { dialog ->
+        PluginFileDialog(
+            dialog = dialog,
+            onToggle = viewModel::toggleFile,
+            onDelete = viewModel::deleteFile,
+            onUpload = viewModel::uploadFile,
+            onClose = viewModel::closeFiles,
+        )
     }
 }

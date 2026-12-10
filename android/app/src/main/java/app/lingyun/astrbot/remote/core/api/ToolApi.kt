@@ -42,6 +42,12 @@ interface ToolEndpoints {
     /** 停用或回滚一个已发布版本，服务端是同一个接口。 */
     suspend fun rollbackNeoRelease(releaseId: String)
 
+    /** 从 Neo 删除候选记录（不可恢复）。 */
+    suspend fun deleteNeoCandidate(candidateId: String)
+
+    /** 从 Neo 删除发布记录（不可恢复）。 */
+    suspend fun deleteNeoRelease(releaseId: String)
+
     /** MCP 挂在 tools.py 下，返回结构同样按原始 JSON 取。 */
     suspend fun mcpServersRaw(): JsonElement
 
@@ -192,6 +198,36 @@ internal class ToolApi(private val client: AstrClient) : ToolEndpoints {
             body = AstrClient.json.encodeToString(
                 JsonObject.serializer(),
                 buildJsonObject { put("release_id", JsonPrimitive(releaseId)) },
+            ),
+            serializer = JsonObject.serializer(),
+            scope = "skill",
+        )
+    }
+
+    override suspend fun deleteNeoCandidate(candidateId: String) {
+        client.post(
+            path = "api/v1/skills/neo/candidates/delete",
+            body = AstrClient.json.encodeToString(
+                JsonObject.serializer(),
+                buildJsonObject {
+                    put("candidate_id", JsonPrimitive(candidateId))
+                    put("reason", JsonPrimitive("deleted_from_app"))
+                },
+            ),
+            serializer = JsonObject.serializer(),
+            scope = "skill",
+        )
+    }
+
+    override suspend fun deleteNeoRelease(releaseId: String) {
+        client.post(
+            path = "api/v1/skills/neo/releases/delete",
+            body = AstrClient.json.encodeToString(
+                JsonObject.serializer(),
+                buildJsonObject {
+                    put("release_id", JsonPrimitive(releaseId))
+                    put("reason", JsonPrimitive("deleted_from_app"))
+                },
             ),
             serializer = JsonObject.serializer(),
             scope = "skill",

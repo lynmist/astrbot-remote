@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -17,6 +18,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
@@ -37,6 +41,8 @@ fun NeoSkillsScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val colors = MaterialTheme.colorScheme
+    // first = 候选/发布，second = 要删的记录
+    var pendingDelete by remember { mutableStateOf<Pair<String, NeoSkillItem>?>(null) }
 
     LaunchedEffect(Unit) { viewModel.refresh() }
 
@@ -107,6 +113,7 @@ fun NeoSkillsScreen(
                     busy = state.busy != null,
                     onEvaluate = { passed -> viewModel.evaluate(item, passed) },
                     onPromote = { stage -> viewModel.promote(item, stage) },
+                    onDelete = { pendingDelete = "候选" to item },
                 )
                 HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.35f))
             }
@@ -126,10 +133,28 @@ fun NeoSkillsScreen(
                     item = item,
                     busy = state.busy != null,
                     onRollback = { viewModel.rollback(item) },
+                    onDelete = { pendingDelete = "发布" to item },
                 )
                 HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.35f))
             }
         }
+    }
+
+    pendingDelete?.let { (kind, item) ->
+        AlertDialog(
+            onDismissRequest = { pendingDelete = null },
+            title = { Text("删除$kind？") },
+            text = { Text("${item.skillKey}（${item.id}）会从 Neo 永久删除，无法恢复。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingDelete = null
+                    if (kind == "候选") viewModel.deleteCandidate(item) else viewModel.deleteRelease(item)
+                }) { Text("删除") }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDelete = null }) { Text("取消") }
+            },
+        )
     }
 }
 
@@ -152,6 +177,7 @@ private fun CandidateRow(
     busy: Boolean,
     onEvaluate: (Boolean) -> Unit,
     onPromote: (String) -> Unit,
+    onDelete: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     Column(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
@@ -181,12 +207,15 @@ private fun CandidateRow(
             TextButton(onClick = { onPromote("stable") }, enabled = !busy) {
                 Text("Stable", fontSize = 11.sp)
             }
+            TextButton(onClick = onDelete, enabled = !busy) {
+                Text("删除", fontSize = 11.sp, color = colors.error)
+            }
         }
     }
 }
 
 @Composable
-private fun ReleaseRow(item: NeoSkillItem, busy: Boolean, onRollback: () -> Unit) {
+private fun ReleaseRow(item: NeoSkillItem, busy: Boolean, onRollback: () -> Unit, onDelete: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     Column(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
         Text(item.skillKey, fontSize = 14.sp, color = colors.onBackground)
@@ -205,6 +234,9 @@ private fun ReleaseRow(item: NeoSkillItem, busy: Boolean, onRollback: () -> Unit
         Row {
             TextButton(onClick = onRollback, enabled = !busy) {
                 Text(if (item.active) "停用" else "回滚", fontSize = 11.sp)
+            }
+            TextButton(onClick = onDelete, enabled = !busy) {
+                Text("删除", fontSize = 11.sp, color = colors.error)
             }
         }
     }

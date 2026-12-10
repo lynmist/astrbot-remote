@@ -3,6 +3,7 @@ package app.lingyun.astrbot.remote.core.net
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
@@ -92,6 +93,41 @@ class FileUploader(private val http: OkHttpClient) {
         (payload["message"] as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() } ?: "已上传"
     }
 
+    /**
+     * 插件 `file` 字段上传：`POST /plugins/config-files?plugin_id=&config_key=`，multipart 字段 `file`。
+     * 返回服务端落盘后的相对路径列表。
+     */
+    suspend fun uploadPluginConfigFile(
+        baseUrl: HttpUrl,
+        headers: Map<String, String>,
+        pluginId: String,
+        configKey: String,
+        bytes: ByteArray,
+        filename: String,
+    ): List<String> = withContext(Dispatchers.IO) {
+        val payload = post(
+            baseUrl = baseUrl,
+            headers = headers,
+            path = "api/v1/plugins/config-files",
+            bytes = bytes,
+            filename = filename,
+            mime = null,
+            scope = "plugin",
+            query = mapOf("plugin_id" to pluginId, "config_key" to configKey),
+        )
+        val data = payload["data"]?.jsonObject
+        val uploaded = (data?.get("uploaded") as? JsonArray)
+            .orEmpty()
+            .mapNotNull { (it as? JsonPrimitive)?.content }
+        if (uploaded.isEmpty()) {
+            val errors = (data?.get("errors") as? JsonArray)
+                .orEmpty()
+                .joinToString("；") { (it as? JsonPrimitive)?.content.orEmpty() }
+            throw AstrException.ApiError(errors.ifBlank { "上传失败" })
+        }
+        uploaded
+    }
+
     private fun post(
         baseUrl: HttpUrl,
         headers: Map<String, String>,
@@ -100,6 +136,7 @@ class FileUploader(private val http: OkHttpClient) {
         filename: String,
         mime: String?,
         scope: String,
+        query: Map<String, String> = emptyMap(),
     ): JsonObject {
         val body = MultipartBody.Builder()
             .setType(MultipartBody.FORM)
@@ -110,8 +147,14 @@ class FileUploader(private val http: OkHttpClient) {
             )
             .build()
 
+        val url = baseUrl.resolve(path)
+            ?.newBuilder()
+            ?.apply { query.forEach { (name, value) -> addQueryParameter(name, value) } }
+            ?.build()
+            ?: throw AstrException.InvalidBaseUrl("无法拼出上传地址")
+
         val request = Request.Builder()
-            .url(baseUrl.resolve(path) ?: throw AstrException.InvalidBaseUrl("无法拼出上传地址"))
+            .url(url)
             .post(body)
             .apply { headers.forEach { (name, value) -> header(name, value) } }
             .build()

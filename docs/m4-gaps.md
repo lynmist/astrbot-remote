@@ -93,8 +93,7 @@
 
 ## 明确不做（已知边界）
 
-- Neo 的删除、同步、payload 详情：手机端只保留评估、发布 Canary/Stable、停用/回滚。
-- 插件配置 `dict` / `template_list` / `file` 的可视化编辑器：继续用 JSON 编辑框 / 相对路径文本框，保存时原样回传。
+- Neo 的同步、payload 详情：手机端保留评估、发布 Canary/Stable、停用/回滚与删除。
 - 适配器测试按钮：4.30.3 的 `POST /bots/{id}/test` 固定返回 `unsupported`，做了也是假按钮。
 - 人格拖拽排序：保留上下移。
 - 更新页：用户明确暂缓。
@@ -110,7 +109,8 @@
 7. skills 启停：`PATCH /skills/by-name`，body `{skill_name, enabled}`。
 8. persona 移动：`POST /personas/move`，body `{persona_id, folder_id}`，`folder_id:null` 表示未分组；文件夹树只在 `GET /personas/tree`。
 9. Neo 技能入口的判断：`GET /system-config` 的 `provider_settings.computer_use_runtime == "sandbox"` 且 `provider_settings.sandbox.booter == "shipyard_neo"`；候选/发布的 `data` 可能是数组或 `{items}`。
-10. 插件配置 `file` 字段的配套上传在 `POST /plugins/{id}/config-files/{config_key}`（multipart），不是普通 JSON 保存能解决的。
+10. 插件配置 `file` 字段的配套上传在 `POST /plugins/{id}/config-files/{config_key}`（multipart），删除是 `DELETE /plugins/config-files` 且 body 带 `{path}`；列表返回 `{files:[...]}`。
+11. `template_list` 的 schema 在 `templates.<key>.items`，条目保存时带 `__template_key`；`dict` 的 `template_schema` 只提供默认键，不限制新增键。
 
 ## 建议顺序
 

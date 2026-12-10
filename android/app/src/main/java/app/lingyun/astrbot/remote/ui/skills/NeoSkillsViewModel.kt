@@ -92,6 +92,20 @@ class NeoSkillsViewModel @Inject constructor(
         ) { api -> api.rollbackNeoRelease(item.id) }
     }
 
+    fun deleteCandidate(item: NeoSkillItem) {
+        mutate(
+            key = "delete:${item.id}",
+            success = "已删除候选 ${item.skillKey}",
+        ) { api -> api.deleteNeoCandidate(item.id) }
+    }
+
+    fun deleteRelease(item: NeoSkillItem) {
+        mutate(
+            key = "delete:${item.id}",
+            success = "已删除发布 ${item.skillKey}",
+        ) { api -> api.deleteNeoRelease(item.id) }
+    }
+
     private fun mutate(key: String, success: String, action: suspend (AstrApi) -> Unit) {
         if (_state.value.busy != null) return
         _state.update { it.copy(busy = key, error = null, message = null) }

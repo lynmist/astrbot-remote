@@ -16,15 +16,17 @@
 >
 > 2026-12-10（`c504e66` / `8026218` / `31f0a60`，CI 绿）：Skills 文件页落地；连接层收敛为 `AstrSession`（adapters / deck / connections 不再各自拼 `AstrClient`）；所有导航参数统一 `Uri.encode`。
 >
-> 2026-12-10（Neo 技能）：桌面端出现「本地技能 / Neo 技能」切换的条件（`provider_settings.computer_use_runtime == "sandbox"` 且 `sandbox.booter == "shipyard_neo"`）在 App 里同样判断；条件满足时 Skills 页出现切换。Neo 页提供候选/发布列表、通过/拒绝评估、发布 Canary/Stable、停用/回滚；删除、同步、payload 详情仍留给桌面端。未配置 Neo 的连接完全看不到这个入口。
+> 2026-12-10（Neo 技能）：桌面端出现「本地技能 / Neo 技能」切换的条件（`provider_settings.computer_use_runtime == "sandbox"` 且 `sandbox.booter == "shipyard_neo"`）在 App 里同样判断；条件满足时 Skills 页出现切换。Neo 页提供候选/发布列表、通过/拒绝评估、发布 Canary/Stable、停用/回滚、删除候选/发布；同步与 payload 详情留给桌面端。未配置 Neo 的连接完全看不到这个入口。
+>
+> 2026-12-10（插件配置可视化）：`dict` 改为键值行编辑器（未改动值保留原类型）；`template_list` 按 `templates` 生成动态表单，支持新增/编辑/删除并写入 `__template_key`；`file` 接 `GET/POST/DELETE /plugins/{id}/config-files`，可上传、勾选写回配置、删除服务端文件。`_special` 与未知类型行为不变。
 
 ## 仍然没做（M1 / M2 / M3 范围内）
 
 - M1：无（设备信任 cookie 已闭环）。
 - 人格：只能上下移，没有跟手拖拽（明确不做）；文件夹重命名/移动父级没做。
-- Skills：Neo 只做评估、发布与停用/回滚；删除/同步/payload 详情不做。
+- Skills：Neo 只做评估、发布、停用/回滚与删除；同步与 payload 详情不做。
 - 插件市场：安装仍是提交后轮询，没有服务端日志流。
-- 插件配置：`dict` / `template_list` 用 JSON 编辑框，`file` 仍是文本路径；`_special` 覆盖 provider / umo / sender_id 三类。
+- 插件配置：`dict` / `template_list` / `file` 已有可视化编辑；`_special` 覆盖 provider / umo / sender_id 三类，其余类型按文本或原值处理。
 - 插件 WebView 页面仍属于 M6。
 - 适配器测试按钮仍不做：4.30.3 的 `POST /bots/{id}/test` 固定返回 `unsupported`。
 

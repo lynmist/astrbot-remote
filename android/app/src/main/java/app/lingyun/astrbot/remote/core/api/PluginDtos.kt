@@ -19,6 +19,12 @@ data class PluginConfigPayload(
         ((metadata?.get(pluginName) as? JsonObject)?.get("items")) as? JsonObject
 }
 
+/** `GET /plugins/config-files?plugin_id=&config_key=` → `{files:[相对路径]}`。 */
+@Serializable
+data class PluginConfigFilesPayload(
+    val files: List<String> = emptyList(),
+)
+
 /** `GET /plugins/{id}/readme` 与 `/changelog` 都是 `{content: string|null}`，没有返回时就报错。 */
 @Serializable
 data class PluginDocPayload(

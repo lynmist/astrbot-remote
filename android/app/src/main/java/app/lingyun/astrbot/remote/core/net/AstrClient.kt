@@ -64,7 +64,8 @@ class AstrClient(
         path: String,
         serializer: KSerializer<T>,
         scope: String? = null,
-    ): T = execute("DELETE", path, null, serializer, scope).data
+        body: String? = null,
+    ): T = execute("DELETE", path, body, serializer, scope).data
 
     private suspend fun <T> execute(
         method: String,
@@ -90,7 +91,7 @@ class AstrClient(
             "GET" -> builder.get()
             "PATCH" -> builder.patch((body ?: "").toRequestBody(JSON_MEDIA))
             "PUT" -> builder.put((body ?: "").toRequestBody(JSON_MEDIA))
-            "DELETE" -> builder.delete()
+            "DELETE" -> if (body == null) builder.delete() else builder.delete(body.toRequestBody(JSON_MEDIA))
             else -> builder.post((body ?: "").toRequestBody(JSON_MEDIA))
         }
 

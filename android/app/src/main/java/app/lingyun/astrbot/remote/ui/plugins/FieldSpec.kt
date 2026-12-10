@@ -26,6 +26,10 @@ data class FieldSpec(
     val special: String? = null,
     /** 选择器候选，ViewModel 拿到 schema 后再填，所以不参与 parse。 */
     val candidates: List<PickerOption> = emptyList(),
+    /** `template_list` 的模板定义；其它类型为空。 */
+    val templates: List<TemplateSpec> = emptyList(),
+    /** schema 里的 `default`，新增模板条目时用它初始化。 */
+    val defaultValue: JsonElement? = null,
 ) {
     fun visibleIn(parent: JsonObject): Boolean =
         condition.all { (key, expected) -> parent[key] == expected }
@@ -36,6 +40,15 @@ data class FieldSpec(
     /** 递归取出自己和所有子字段，用来判断页面里出现了哪些 `_special`。 */
     fun flatten(): List<FieldSpec> = listOf(this) + children.flatMap { it.flatten() }
 }
+
+/** `template_list` 里一个可添加的条目模板。 */
+data class TemplateSpec(
+    val key: String,
+    val name: String,
+    /** 列表摘要用哪个字段，比如 `keyword`。 */
+    val displayItem: String?,
+    val fields: List<FieldSpec>,
+)
 
 /** 选择器的一项：value 写回配置，label 给用户看，kind 只用于按能力过滤提供商。 */
 data class PickerOption(
@@ -63,6 +76,20 @@ object FieldSpecs {
             } else {
                 emptyList()
             }
+            val templates = if (type == "template_list") {
+                (meta["templates"] as? JsonObject).orEmpty().mapNotNull { (templateKey, element) ->
+                    val template = element as? JsonObject ?: return@mapNotNull null
+                    TemplateSpec(
+                        key = templateKey,
+                        name = JsonTree.stringOf(template["name"]).ifBlank { templateKey },
+                        displayItem = JsonTree.stringOf(template["display_item"])
+                            .takeIf { it.isNotBlank() },
+                        fields = (template["items"] as? JsonObject)?.let { parse(it) } ?: emptyList(),
+                    )
+                }
+            } else {
+                emptyList()
+            }
 
             result += FieldSpec(
                 key = key,
@@ -79,6 +106,8 @@ object FieldSpecs {
                 rangeHint = sliderHint(meta["slider"] as? JsonObject),
                 unsupported = type in unsupportedTypes,
                 special = JsonTree.stringOf(meta["_special"]).takeIf { it.isNotBlank() },
+                templates = templates,
+                defaultValue = meta["default"],
             )
         }
         return result

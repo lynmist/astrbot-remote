@@ -17,6 +17,12 @@ interface PluginEndpoints {
     /** 必须回传整份 config：服务端只校验通过 schema 的键，漏掉的不会补默认值。 */
     suspend fun savePluginConfig(pluginId: String, config: JsonObject)
 
+    /** 插件 `file` 字段在服务端的文件列表；[key] 是点号连接的配置路径。 */
+    suspend fun pluginConfigFiles(pluginId: String, key: String): List<String>
+
+    /** 删除插件 config-files 目录下的一个文件（[path] 是 `files/...` 相对路径）。 */
+    suspend fun deletePluginConfigFile(pluginId: String, key: String, path: String)
+
     suspend fun setPluginEnabled(pluginId: String, enabled: Boolean)
 
     suspend fun pluginReadme(pluginId: String): String?
@@ -64,6 +70,24 @@ internal class PluginApi(private val client: AstrClient) : PluginEndpoints {
             ),
             serializer = JsonObject.serializer(),
             scope = "plugin",
+        )
+    }
+
+    override suspend fun pluginConfigFiles(pluginId: String, key: String): List<String> = client.get(
+        path = "api/v1/plugins/config-files?plugin_id=${queryParam(pluginId)}&config_key=${queryParam(key)}",
+        serializer = PluginConfigFilesPayload.serializer(),
+        scope = "plugin",
+    ).files
+
+    override suspend fun deletePluginConfigFile(pluginId: String, key: String, path: String) {
+        client.delete(
+            path = "api/v1/plugins/config-files?plugin_id=${queryParam(pluginId)}&config_key=${queryParam(key)}",
+            serializer = JsonObject.serializer(),
+            scope = "plugin",
+            body = AstrClient.json.encodeToString(
+                JsonObject.serializer(),
+                buildJsonObject { put("path", JsonPrimitive(path)) },
+            ),
         )
     }
 
