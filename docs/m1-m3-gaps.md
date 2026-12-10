@@ -12,7 +12,9 @@
 >
 > 2026-12-10（`debcfcb` + `c89fb95`）：M1–M3 收尾批次。Skills 本地 ZIP 安装（`POST /skills`）；提供商模型条目新建/编辑（id 固定 `来源/模型名`，编辑只回写 id/model/enable）；人格上下移排序（`POST /personas/reorder`，只在「全部」视图里可用）与子文件夹（`/personas/tree` 拍平 + `parent_id` 新建）；插件 `_special` 选择器（select_provider* / umo / sender_id）；市场分类与插件文案 i18n（zh-CN → zh → 默认）；`file` scope 探测。同批修了评审发现的硬伤：SSE 被 `callTimeout(30s)` 掐断、上传/下载超时与半截文件、`config:null` 时保存会清空插件配置、JWT 过期仍压住 API Key、静默重登用旧快照覆盖连接档案、自签证书按 IP 访问时主机名校验失败、聊天不自动滚底/输入框被键盘挡住/选文件在主线程读、状态栏图标与 App 内主题不一致；`JsonTree.set` 写入标量时写成空对象的问题由新单测抓出并修复。工程侧把 1177 行的 `AstrApi` 拆成 13 个域接口 + 门面（`by` 委托，调用方零改动），URL 编码收敛到 `UrlCodec`。
 
-> 2026-12-10（`d0b5a81` 起）：M1–M3 继续收尾。设备信任 cookie 复用；Skills 文件浏览与文本编辑（`/skills/files`、`/skills/file`，插件内置技能只读）；技能行新增「文件」入口；MCP 启停路径按段编码。下一轮只剩 neo 候选/发布这类边角。
+> 2026-12-10（`d0b5a81`）：M1–M3 继续收尾。设备信任 cookie 复用；Skills 文件浏览与文本编辑（`/skills/files`、`/skills/file`，插件内置技能只读）；技能行新增「文件」入口；MCP 启停路径按段编码。
+>
+> 2026-12-10（`c504e66` / `8026218` / `31f0a60`，CI 绿）：Skills 文件页落地；连接层收敛为 `AstrSession`（adapters / deck / connections 不再各自拼 `AstrClient`）；所有导航参数统一 `Uri.encode`。至此 M1–M3 功能面收尾：**neo 候选/发布、人格拖拽排序、市场安装日志流**按「最小 UI」原则明确不做，作为已知边界保留在下方清单里。
 
 ## 仍然没做（M1 / M2 / M3 范围内）
 
