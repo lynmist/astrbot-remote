@@ -22,9 +22,11 @@ data class NeoSkillItem(
 object NeoSkillParser {
 
     fun parse(raw: JsonElement): List<NeoSkillItem> {
-        val array = when (raw) {
-            is JsonArray -> raw
-            is JsonObject -> raw["items"] as? JsonArray ?: JsonArray(emptyList())
+        // AstrClient 已经拆过信封，这里再兼容一次整包返回，测试/调试时不用记两种形状。
+        val payload = (raw as? JsonObject)?.takeIf { it.containsKey("data") }?.get("data") ?: raw
+        val array = when (payload) {
+            is JsonArray -> payload
+            is JsonObject -> payload["items"] as? JsonArray ?: JsonArray(emptyList())
             else -> JsonArray(emptyList())
         }
         return array.mapNotNull { element ->
