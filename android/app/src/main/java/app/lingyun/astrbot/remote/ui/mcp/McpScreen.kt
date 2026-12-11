@@ -1,4 +1,5 @@
 package app.lingyun.astrbot.remote.ui.mcp
+import app.lingyun.astrbot.remote.ui.common.LoadOnce
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -34,7 +35,7 @@ fun McpScreen(viewModel: McpViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val colors = MaterialTheme.colorScheme
 
-    LaunchedEffect(Unit) { viewModel.refresh() }
+    LoadOnce("mcp") { viewModel.refresh() }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),

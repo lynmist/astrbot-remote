@@ -1,4 +1,5 @@
 package app.lingyun.astrbot.remote.ui.backups
+import app.lingyun.astrbot.remote.ui.common.LoadOnce
 
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -23,7 +24,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -60,7 +63,7 @@ fun BackupsScreen(viewModel: BackupsViewModel = hiltViewModel()) {
         }
     }
 
-    LaunchedEffect(Unit) { viewModel.refresh() }
+    LoadOnce("backups") { viewModel.refresh() }
 
     // 下载完成后把 ZIP 交给系统分享面板，存到哪由用户选。
     val saved = state.saved
@@ -194,9 +197,10 @@ fun BackupsScreen(viewModel: BackupsViewModel = hiltViewModel()) {
     }
 
     renaming?.let { item ->
-        var name by remember(item.filename) { mutableStateOf(item.filename) }
+        var name by rememberSaveable(item.filename) { mutableStateOf(item.filename) }
         AlertDialog(
             onDismissRequest = { renaming = null },
+            properties = DialogProperties(dismissOnClickOutside = false),
             title = { Text("重命名备份") },
             text = {
                 OutlinedTextField(

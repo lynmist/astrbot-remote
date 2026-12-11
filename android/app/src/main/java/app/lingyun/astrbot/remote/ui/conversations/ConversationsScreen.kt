@@ -1,4 +1,5 @@
 package app.lingyun.astrbot.remote.ui.conversations
+import app.lingyun.astrbot.remote.ui.common.LoadOnce
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -45,7 +46,7 @@ fun ConversationsScreen(
     // 关键词留在本地，点「搜索」才写 ViewModel，避免每敲一个字都重组整个列表。
     var keyword by rememberSaveable { mutableStateOf("") }
 
-    LaunchedEffect(Unit) { viewModel.refresh() }
+    LoadOnce("conversations") { viewModel.refresh() }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),

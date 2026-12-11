@@ -1,4 +1,5 @@
 package app.lingyun.astrbot.remote.ui.plugins
+import app.lingyun.astrbot.remote.ui.common.LoadOnce
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -60,7 +61,7 @@ fun PluginsScreen(
         }
     }
 
-    LaunchedEffect(Unit) { viewModel.refresh() }
+    LoadOnce("plugins") { viewModel.refresh() }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),

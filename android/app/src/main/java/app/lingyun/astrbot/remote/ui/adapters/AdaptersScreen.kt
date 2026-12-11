@@ -1,4 +1,5 @@
 package app.lingyun.astrbot.remote.ui.adapters
+import app.lingyun.astrbot.remote.ui.common.LoadOnce
 
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -40,7 +41,7 @@ fun AdaptersScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val colors = MaterialTheme.colorScheme
 
-    LaunchedEffect(Unit) { viewModel.refresh() }
+    LoadOnce("adapters") { viewModel.refresh() }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),

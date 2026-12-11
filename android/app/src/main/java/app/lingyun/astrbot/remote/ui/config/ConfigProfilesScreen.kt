@@ -1,4 +1,5 @@
 package app.lingyun.astrbot.remote.ui.config
+import app.lingyun.astrbot.remote.ui.common.LoadOnce
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
@@ -47,7 +48,7 @@ fun ConfigProfilesScreen(
     var routeUmo by remember { mutableStateOf("") }
     var routeConfig by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(Unit) { viewModel.refresh() }
+    LoadOnce("config-profiles") { viewModel.refresh() }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),

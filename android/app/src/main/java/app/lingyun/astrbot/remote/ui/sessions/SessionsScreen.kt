@@ -1,4 +1,5 @@
 package app.lingyun.astrbot.remote.ui.sessions
+import app.lingyun.astrbot.remote.ui.common.LoadOnce
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -37,7 +38,7 @@ fun SessionsScreen(viewModel: SessionsViewModel = hiltViewModel()) {
     val colors = MaterialTheme.colorScheme
     var deletingGroup by remember { mutableStateOf<SessionGroup?>(null) }
 
-    LaunchedEffect(Unit) { viewModel.refresh() }
+    LoadOnce("sessions") { viewModel.refresh() }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),

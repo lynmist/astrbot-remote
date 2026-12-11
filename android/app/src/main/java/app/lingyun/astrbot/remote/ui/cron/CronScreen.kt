@@ -1,4 +1,5 @@
 package app.lingyun.astrbot.remote.ui.cron
+import app.lingyun.astrbot.remote.ui.common.LoadOnce
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -37,7 +38,7 @@ fun CronScreen(viewModel: CronViewModel = hiltViewModel()) {
     val colors = MaterialTheme.colorScheme
     var pendingDelete by remember { mutableStateOf<CronJob?>(null) }
 
-    LaunchedEffect(Unit) { viewModel.refresh() }
+    LoadOnce("cron") { viewModel.refresh() }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),

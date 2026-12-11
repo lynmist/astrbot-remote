@@ -1,4 +1,5 @@
 package app.lingyun.astrbot.remote.ui.commands
+import app.lingyun.astrbot.remote.ui.common.LoadOnce
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -38,7 +39,7 @@ fun CommandsScreen(viewModel: CommandsViewModel = hiltViewModel()) {
     val colors = MaterialTheme.colorScheme
     var query by rememberSaveable { mutableStateOf("") }
 
-    LaunchedEffect(Unit) { viewModel.refresh() }
+    LoadOnce("commands") { viewModel.refresh() }
 
     val visible = state.rows.filter { item ->
         query.isBlank() ||

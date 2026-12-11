@@ -1,4 +1,5 @@
 package app.lingyun.astrbot.remote.ui.plugins
+import app.lingyun.astrbot.remote.ui.common.LoadOnce
 
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Column
@@ -21,7 +22,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
@@ -38,7 +41,7 @@ fun PluginSourcesScreen(viewModel: PluginSourcesViewModel = hiltViewModel()) {
     var adding by remember { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<PluginSource?>(null) }
 
-    LaunchedEffect(Unit) { viewModel.refresh() }
+    LoadOnce("plugin-sources") { viewModel.refresh() }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -128,10 +131,11 @@ fun PluginSourcesScreen(viewModel: PluginSourcesViewModel = hiltViewModel()) {
     }
 
     if (adding) {
-        var url by remember { mutableStateOf("") }
-        var name by remember { mutableStateOf("") }
+        var url by rememberSaveable { mutableStateOf("") }
+        var name by rememberSaveable { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { adding = false },
+            properties = DialogProperties(dismissOnClickOutside = false),
             title = { Text("添加插件源") },
             text = {
                 Column {

@@ -1,4 +1,5 @@
 package app.lingyun.astrbot.remote.ui.market
+import app.lingyun.astrbot.remote.ui.common.LoadOnce
 
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Column
@@ -32,7 +33,7 @@ fun MarketScreen(viewModel: MarketViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val colors = MaterialTheme.colorScheme
 
-    LaunchedEffect(Unit) { viewModel.refresh() }
+    LoadOnce("market") { viewModel.refresh() }
 
     val categories = state.market?.meta?.categories.orEmpty()
     val visible = state.market?.plugins.orEmpty().filter { plugin ->

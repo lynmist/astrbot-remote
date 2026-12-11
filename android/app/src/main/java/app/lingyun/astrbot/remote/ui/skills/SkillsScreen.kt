@@ -1,4 +1,5 @@
 package app.lingyun.astrbot.remote.ui.skills
+import app.lingyun.astrbot.remote.ui.common.LoadOnce
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -64,7 +65,7 @@ fun SkillsScreen(
         }
     }
 
-    LaunchedEffect(Unit) { viewModel.refresh() }
+    LoadOnce("skills") { viewModel.refresh() }
 
     // Neo 页有自己的 LazyColumn 和 ViewModel，直接整页切换，避免嵌套滚动。
     if (showNeo) {

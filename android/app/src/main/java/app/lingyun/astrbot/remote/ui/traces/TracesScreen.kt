@@ -1,4 +1,5 @@
 package app.lingyun.astrbot.remote.ui.traces
+import app.lingyun.astrbot.remote.ui.common.LoadOnce
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
@@ -38,7 +39,7 @@ fun TracesScreen(
     val colors = MaterialTheme.colorScheme
     var query by rememberSaveable { mutableStateOf("") }
 
-    LaunchedEffect(Unit) { viewModel.refresh() }
+    LoadOnce("traces") { viewModel.refresh() }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),

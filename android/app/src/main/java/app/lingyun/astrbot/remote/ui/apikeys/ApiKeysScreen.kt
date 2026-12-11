@@ -1,4 +1,5 @@
 package app.lingyun.astrbot.remote.ui.apikeys
+import app.lingyun.astrbot.remote.ui.common.LoadOnce
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
@@ -54,7 +55,7 @@ fun ApiKeysScreen(viewModel: ApiKeysViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val colors = MaterialTheme.colorScheme
 
-    LaunchedEffect(Unit) { viewModel.refresh() }
+    LoadOnce("apikeys") { viewModel.refresh() }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),

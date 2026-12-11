@@ -1,4 +1,5 @@
 package app.lingyun.astrbot.remote.ui.skills
+import app.lingyun.astrbot.remote.ui.common.LoadOnce
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -44,7 +45,7 @@ fun NeoSkillsScreen(
     // first = 候选/发布，second = 要删的记录
     var pendingDelete by remember { mutableStateOf<Pair<String, NeoSkillItem>?>(null) }
 
-    LaunchedEffect(Unit) { viewModel.refresh() }
+    LoadOnce("neo-skills") { viewModel.refresh() }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),

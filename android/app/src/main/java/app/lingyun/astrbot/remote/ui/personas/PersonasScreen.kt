@@ -1,4 +1,5 @@
 package app.lingyun.astrbot.remote.ui.personas
+import app.lingyun.astrbot.remote.ui.common.LoadOnce
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -26,12 +27,14 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.lingyun.astrbot.remote.core.api.Persona
@@ -57,7 +60,7 @@ fun PersonasScreen(viewModel: PersonasViewModel = hiltViewModel()) {
         }
     }
 
-    LaunchedEffect(Unit) { viewModel.refresh() }
+    LoadOnce("personas") { viewModel.refresh() }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -198,9 +201,10 @@ fun PersonasScreen(viewModel: PersonasViewModel = hiltViewModel()) {
     }
 
     editing?.let { persona ->
-        var prompt by remember(persona.id) { mutableStateOf(persona.prompt) }
+        var prompt by rememberSaveable(persona.id) { mutableStateOf(persona.prompt) }
         AlertDialog(
             onDismissRequest = { editing = null },
+            properties = DialogProperties(dismissOnClickOutside = false),
             title = { Text(persona.title) },
             text = {
                 OutlinedTextField(
@@ -223,10 +227,11 @@ fun PersonasScreen(viewModel: PersonasViewModel = hiltViewModel()) {
     }
 
     if (creating) {
-        var newId by remember { mutableStateOf("") }
-        var newPrompt by remember { mutableStateOf("") }
+        var newId by rememberSaveable { mutableStateOf("") }
+        var newPrompt by rememberSaveable { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { creating = false },
+            properties = DialogProperties(dismissOnClickOutside = false),
             title = { Text("新建人格") },
             text = {
                 Column {

@@ -1,4 +1,5 @@
 package app.lingyun.astrbot.remote.ui.providers
+import app.lingyun.astrbot.remote.ui.common.LoadOnce
 
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -35,7 +36,7 @@ fun ProvidersScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val colors = MaterialTheme.colorScheme
 
-    LaunchedEffect(Unit) { viewModel.refresh() }
+    LoadOnce("providers") { viewModel.refresh() }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),

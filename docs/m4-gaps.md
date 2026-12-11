@@ -82,13 +82,14 @@
 - 连接层收敛为 `AstrSession`（api / baseUrl / headers / pinned http），adapters、deck、connections 不再各自拼 `AstrClient`。
 - 管理页 01–20 收敛为 `ManageEntry` 单一来源：序号/标题/副标题/路由集中维护，页眉统一 `MANAGE / NN`，`isSubPage` 改为「不在四个顶层路由里」。
 - 关于页的更新检查搬到 `core/update/UpdateChecker`（复用注入的 OkHttp + 序列化，base URL 可注入，有单测），界面由 `AboutViewModel` 驱动；移除两个未接线的开关与假的「清理缓存」。
+- 列表页进入改为 `LoadOnce`（30 秒 TTL）：详情返回/tab 切换不再每次都重新请求，手动「刷新」仍然直接请求。
+- 人格提示词、新建人格、插件源、备份重命名这几处长文本表单改用 `rememberSaveable`，并禁止点外部误关。
 - 核心网络与解析有单测：HTTP 错误映射、ProviderConfigs、Market i18n、人格文件夹树、JsonTree、UrlCodec、Skills 文件契约、Neo 候选/发布与删除、插件配置字段（dict/template_list/file）、设备信任 cookie。
 
 仍欠：
 
-- **页面加载策略**：15 个列表页用 `LaunchedEffect(Unit)`，每次从详情返回都会重新请求；缺 `ensureLoaded()` TTL 和统一下拉刷新。
 - **ViewModel 骨架重复**：十多个 ViewModel 复制同一套 load/refresh/error/locked 代码，且 `catch (Exception)` 会吞协程取消；应抽 `ConnectionAwareViewModel` / `runApi`。
-- **表单草稿**：编辑页多数没有 `rememberSaveable`，旋转或误触关闭会丢输入；表单对话框默认允许点外部关闭。
+- **表单草稿**：连接编辑、Cron、API Key 等表单仍是普通 `remember`，旋转会丢；表单对话框默认允许点外部关闭（已处理人格/插件源/备份）。
 - **视觉 token**：`LockedCard` 有 6 个变体、分割线有 7 种 alpha 字面量；`bodySmall` / `headlineMedium` 未定义，走 Material 默认值。
 - **无离线缓存/重试/分页**：断网就是空列表 + 一行错误；列表没有下拉刷新；长列表一次拉完。
 - **测试盲区**：ViewModel 状态机、SSE 生命周期、下载完整性没有测试。
