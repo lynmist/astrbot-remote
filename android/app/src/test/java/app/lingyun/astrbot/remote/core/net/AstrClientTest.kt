@@ -1,15 +1,22 @@
 package app.lingyun.astrbot.remote.core.net
 
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.Serializable
+import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.RecordedRequest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 class AstrClientTest {
@@ -157,8 +164,7 @@ class AstrClientTest {
     }
 
     @Test
-    fun `refused connection becomes network error`() {
-        val offline = AstrClient(
+    fun `refused connection becomes network error`() {        val offline = AstrClient(
             baseUrl = AstrBaseUrl.parse("http://127.0.0.1:1/"),
             credential = AstrCredential.ApiKey("abk_test"),
             http = AstrClient.defaultHttpClient().newBuilder()
@@ -170,5 +176,28 @@ class AstrClientTest {
         assertThrows(AstrException.Network::class.java) {
             runBlocking { offline.get("api/v1/ping", Ping.serializer()) }
         }
+    }
+
+    @Test
+    fun `cancelling the coroutine aborts the in flight call`() {
+        val arrived = CompletableDeferred<Unit>()
+        val release = CountDownLatch(1)
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                arrived.complete(Unit)
+                release.await(5, TimeUnit.SECONDS)
+                return ok()
+            }
+        }
+
+        runBlocking {
+            val job = launch { client().get("api/v1/ping", Ping.serializer()) }
+            arrived.await()
+            job.cancel()
+            // 阻塞式 execute 要等回调返回才结束；这里必须立刻退出。
+            withTimeout(1_000) { job.join() }
+            assertTrue(job.isCancelled)
+        }
+        release.countDown()
     }
 }

@@ -26,4 +26,11 @@ sealed class AstrException(message: String, cause: Throwable? = null) : Exceptio
 
     /** 返回体不符合契约。 */
     class Decode(cause: Throwable) : AstrException("返回内容无法解析", cause)
+
+    /** 还没有任何可用连接：不是网络错误，界面上该引导去连接页。 */
+    class NoConnection : AstrException(NO_CONNECTION)
+
+    companion object {
+        const val NO_CONNECTION = "还没有可用的连接"
+    }
 }

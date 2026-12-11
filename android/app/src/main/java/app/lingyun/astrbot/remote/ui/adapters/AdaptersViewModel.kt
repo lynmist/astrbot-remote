@@ -1,14 +1,16 @@
 package app.lingyun.astrbot.remote.ui.adapters
 
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import app.lingyun.astrbot.remote.core.api.AstrApi
 import app.lingyun.astrbot.remote.core.api.BotConfig
 import app.lingyun.astrbot.remote.core.api.BotType
 import app.lingyun.astrbot.remote.core.api.PlatformStat
-import app.lingyun.astrbot.remote.core.conn.ActiveConnection
 import app.lingyun.astrbot.remote.core.net.AstrException
 import app.lingyun.astrbot.remote.core.profile.ProfileStore
+import app.lingyun.astrbot.remote.ui.common.ConnectionAwareViewModel
+import app.lingyun.astrbot.remote.ui.common.apiCall
+import app.lingyun.astrbot.remote.ui.common.displayMessage
+import app.lingyun.astrbot.remote.ui.common.isPermissionDenied
+import app.lingyun.astrbot.remote.ui.common.launchApi
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -19,9 +21,9 @@ import javax.inject.Inject
 
 @HiltViewModel
 class AdaptersViewModel @Inject constructor(
-    private val store: ProfileStore,
-    private val http: OkHttpClient,
-) : ViewModel() {
+    store: ProfileStore,
+    http: OkHttpClient,
+) : ConnectionAwareViewModel(store, http) {
 
     data class Row(
         val bot: BotConfig,
@@ -48,29 +50,27 @@ class AdaptersViewModel @Inject constructor(
 
     fun refresh() {
         viewModelScope.launch {
-            val api = currentApi() ?: run {
-                _state.update { it.copy(error = "还没有可用的连接", loading = false) }
+            _state.update { it.copy(loading = true, error = null) }
+
+            val api = apiCall { requireApi() }.getOrElse { failure ->
+                _state.update { it.copy(loading = false, error = failure.displayMessage("读取失败")) }
                 return@launch
             }
 
-            _state.update { it.copy(loading = true, error = null) }
-
-            val types = runCatching { api.botTypes() }.getOrElse { emptyList() }
-            val botsResult = runCatching { api.bots() }
-            val bots = botsResult.getOrNull()
-            if (bots == null) {
-                val failure = botsResult.exceptionOrNull()
+            val types = apiCall { api.botTypes() }.getOrElse { emptyList() }
+            val bots = apiCall { api.bots() }.getOrElse { failure ->
                 _state.update {
                     it.copy(
                         loading = false,
-                        locked = failure is AstrException.Forbidden || failure is AstrException.Unauthorized,
-                        error = if (failure is AstrException.Forbidden) null else failure?.message ?: "读取失败",
+                        locked = failure.isPermissionDenied(),
+                        // 403 是「没权限」，用整块 LOCKED 卡片替代一行红字；401 仍要说出原因。
+                        error = if (failure is AstrException.Forbidden) null else failure.displayMessage("读取失败"),
                     )
                 }
                 return@launch
             }
 
-            val stats = runCatching { api.botsStats() }.getOrNull()
+            val stats = apiCall { api.botsStats() }.getOrNull()
             val rows = bots.map { bot ->
                 Row(
                     bot = bot,
@@ -101,21 +101,22 @@ class AdaptersViewModel @Inject constructor(
         _state.update { current ->
             current.copy(rows = current.rows.map { if (it.bot.id == row.bot.id) it.copy(bot = it.bot.copy(enable = target)) else it })
         }
-        viewModelScope.launch {
-            try {
-                val api = currentApi() ?: return@launch
-                api.setBotEnabled(row.bot.id, target)
-                _state.update { it.copy(message = "${row.typeTitle} 已${if (target) "启用" else "停用"}") }
-                refresh()
-            } catch (e: AstrException) {
+        viewModelScope.launchApi(
+            onError = { failure ->
                 _state.update { current ->
                     current.copy(
                         rows = current.rows.map {
                             if (it.bot.id == row.bot.id) it.copy(bot = it.bot.copy(enable = row.bot.enable)) else it
                         },
-                        message = e.message ?: "切换失败",
+                        message = failure.displayMessage("切换失败"),
                     )
                 }
+            },
+        ) {
+            try {
+                requireApi().setBotEnabled(row.bot.id, target)
+                _state.update { it.copy(message = "${row.typeTitle} 已${if (target) "启用" else "停用"}") }
+                refresh()
             } finally {
                 toggling.update { it - row.bot.id }
             }
@@ -125,8 +126,6 @@ class AdaptersViewModel @Inject constructor(
     fun clearMessage() {
         _state.update { it.copy(message = null) }
     }
-
-    private suspend fun currentApi(): AstrApi? = ActiveConnection.session(store, http)?.api
 
     private fun typeTitle(type: String, types: List<BotType>): String =
         types.firstOrNull { it.type == type }?.title ?: type

@@ -1,19 +1,25 @@
 package app.lingyun.astrbot.remote.core.net
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import okhttp3.Call
+import okhttp3.Callback
 import okhttp3.Headers
 import okhttp3.HttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
 import java.io.IOException
 import java.util.concurrent.TimeUnit
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
 /**
  * 一个连接的 HTTP 出口。只做三件事：拼 URL、带凭据、把 HTTP/JSON 的失败翻译成 [AstrException]。
@@ -96,7 +102,7 @@ class AstrClient(
         }
 
         val response = try {
-            http.newCall(builder.build()).execute()
+            await(http.newCall(builder.build()))
         } catch (e: IOException) {
             throw AstrException.Network(e)
         }
@@ -141,6 +147,23 @@ class AstrClient(
         val obj = json.parseToJsonElement(text) as? JsonObject ?: return@runCatching null
         (obj["message"] as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() }
     }.getOrNull()
+
+    /**
+     * 用回调式 enqueue 而不是阻塞 execute：协程被取消时能立刻 `call.cancel()`，
+     * 离开页面不会把连接和线程一直占着（阻塞版要等满 readTimeout）。
+     */
+    private suspend fun await(call: Call): Response = suspendCancellableCoroutine { cont ->
+        cont.invokeOnCancellation { call.cancel() }
+        call.enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) {
+                if (cont.isActive) cont.resumeWithException(e)
+            }
+
+            override fun onResponse(call: Call, response: Response) {
+                if (cont.isActive) cont.resume(response) else response.close()
+            }
+        })
+    }
 
     companion object {
         const val JWT_COOKIE = "astrbot_dashboard_jwt"

@@ -33,6 +33,10 @@ object ActiveConnection {
     suspend fun api(store: ProfileStore, http: OkHttpClient): AstrApi? =
         session(store, http)?.api
 
+    /** 页面加载用：没有连接时抛 [AstrException.NoConnection]，异常文案直接可展示。 */
+    suspend fun requireApi(store: ProfileStore, http: OkHttpClient): AstrApi =
+        api(store, http) ?: throw AstrException.NoConnection()
+
     /** 失败（没有连接 / 地址非法）时返回 null；需要区分原因时用 [session]。 */
     suspend fun session(store: ProfileStore, http: OkHttpClient): AstrSession? {
         val profile = profile(store) ?: return null

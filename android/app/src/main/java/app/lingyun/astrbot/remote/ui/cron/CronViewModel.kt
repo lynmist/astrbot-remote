@@ -1,11 +1,12 @@
 package app.lingyun.astrbot.remote.ui.cron
 
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.lingyun.astrbot.remote.core.api.CronJob
-import app.lingyun.astrbot.remote.core.conn.ActiveConnection
-import app.lingyun.astrbot.remote.core.net.AstrException
 import app.lingyun.astrbot.remote.core.profile.ProfileStore
+import app.lingyun.astrbot.remote.ui.common.ConnectionAwareViewModel
+import app.lingyun.astrbot.remote.ui.common.apiCall
+import app.lingyun.astrbot.remote.ui.common.displayMessage
+import app.lingyun.astrbot.remote.ui.common.launchApi
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -25,9 +26,9 @@ import javax.inject.Inject
  */
 @HiltViewModel
 class CronViewModel @Inject constructor(
-    private val store: ProfileStore,
-    private val http: OkHttpClient,
-) : ViewModel() {
+    store: ProfileStore,
+    http: OkHttpClient,
+) : ConnectionAwareViewModel(store, http) {
 
     data class EditorState(
         val open: Boolean = false,
@@ -54,20 +55,13 @@ class CronViewModel @Inject constructor(
 
     fun refresh() {
         viewModelScope.launch {
-            val api = ActiveConnection.api(store, http)
-            if (api == null) {
-                _state.update { it.copy(loading = false, error = "还没有可用的连接") }
-                return@launch
+            val jobs = apiCall { requireApi().cronJobs() }
+            _state.update { current ->
+                jobs.fold(
+                    onSuccess = { rows -> current.copy(rows = rows, loading = false, error = null) },
+                    onFailure = { failure -> current.copy(loading = false, error = failure.displayMessage("读取失败")) },
+                )
             }
-            val result = runCatching { api.cronJobs() }
-            val jobs = result.getOrNull()
-            if (jobs == null) {
-                _state.update {
-                    it.copy(loading = false, error = result.exceptionOrNull()?.message ?: "读取失败")
-                }
-                return@launch
-            }
-            _state.update { it.copy(rows = jobs, loading = false, error = null) }
         }
     }
 
@@ -79,47 +73,44 @@ class CronViewModel @Inject constructor(
                 rows = current.rows.map { if (it.id == job.id) it.copy(enabled = enabled) else it },
             )
         }
-        viewModelScope.launch {
-            val api = ActiveConnection.api(store, http) ?: return@launch
-            try {
-                api.updateCronJob(job.id, buildJsonObject { put("enabled", JsonPrimitive(enabled)) })
-                _state.update { it.copy(busyId = null, message = "${job.title} 已${if (enabled) "启用" else "停用"}") }
-                refresh()
-            } catch (e: AstrException) {
+        viewModelScope.launchApi(
+            onError = { failure ->
                 _state.update {
                     it.copy(
                         busyId = null,
                         rows = it.rows.map { row -> if (row.id == job.id) row.copy(enabled = job.enabled) else row },
-                        error = e.message ?: "切换失败",
+                        error = failure.displayMessage("切换失败"),
                     )
                 }
-            }
+            },
+        ) {
+            requireApi().updateCronJob(job.id, buildJsonObject { put("enabled", JsonPrimitive(enabled)) })
+            _state.update { it.copy(busyId = null, message = "${job.title} 已${if (enabled) "启用" else "停用"}") }
+            refresh()
         }
     }
 
     fun runNow(job: CronJob) {
         if (_state.value.busyId != null) return
         _state.update { it.copy(busyId = job.id, message = null) }
-        viewModelScope.launch {
-            val api = ActiveConnection.api(store, http) ?: return@launch
-            try {
-                api.runCronJob(job.id)
-                _state.update { it.copy(busyId = null, message = "已触发 ${job.title}") }
-            } catch (e: AstrException) {
-                _state.update { it.copy(busyId = null, error = e.message ?: "触发失败") }
-            }
+        viewModelScope.launchApi(
+            onError = { failure ->
+                _state.update { it.copy(busyId = null, error = failure.displayMessage("触发失败")) }
+            },
+        ) {
+            requireApi().runCronJob(job.id)
+            _state.update { it.copy(busyId = null, message = "已触发 ${job.title}") }
         }
     }
 
     fun delete(job: CronJob) {
-        viewModelScope.launch {
-            val api = ActiveConnection.api(store, http) ?: return@launch
-            try {
-                api.deleteCronJob(job.id)
-                _state.update { it.copy(message = "已删除 ${job.title}", rows = it.rows.filterNot { row -> row.id == job.id }) }
-            } catch (e: AstrException) {
-                _state.update { it.copy(error = e.message ?: "删除失败") }
-            }
+        viewModelScope.launchApi(
+            onError = { failure ->
+                _state.update { it.copy(error = failure.displayMessage("删除失败")) }
+            },
+        ) {
+            requireApi().deleteCronJob(job.id)
+            _state.update { it.copy(message = "已删除 ${job.title}", rows = it.rows.filterNot { row -> row.id == job.id }) }
         }
     }
 
@@ -175,20 +166,15 @@ class CronViewModel @Inject constructor(
         }
 
         _state.update { it.copy(editor = editor.copy(busy = true, error = null)) }
-        viewModelScope.launch {
-            val api = ActiveConnection.api(store, http)
-            if (api == null) {
-                _state.update { it.copy(editor = it.editor.copy(busy = false, error = "还没有可用的连接")) }
-                return@launch
-            }
-            try {
-                val jobId = editor.jobId
-                if (jobId == null) api.createCronJob(payload) else api.updateCronJob(jobId, payload)
-                _state.update { it.copy(editor = EditorState(), message = "已保存 $name") }
-                refresh()
-            } catch (e: AstrException) {
-                _state.update { it.copy(editor = it.editor.copy(busy = false, error = e.message ?: "保存失败")) }
-            }
+        viewModelScope.launchApi(
+            onError = { failure ->
+                _state.update { it.copy(editor = it.editor.copy(busy = false, error = failure.displayMessage("保存失败"))) }
+            },
+        ) {
+            val jobId = editor.jobId
+            if (jobId == null) requireApi().createCronJob(payload) else requireApi().updateCronJob(jobId, payload)
+            _state.update { it.copy(editor = EditorState(), message = "已保存 $name") }
+            refresh()
         }
     }
 }
