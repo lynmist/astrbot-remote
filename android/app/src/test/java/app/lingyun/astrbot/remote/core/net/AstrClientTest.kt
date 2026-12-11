@@ -194,7 +194,7 @@ class AstrClientTest {
             }
         }
         val listener = object : EventListener() {
-            override fun canceled(call: Call, ioe: IOException) {
+            override fun canceled(call: Call) {
                 cancelObserved.complete(Unit)
             }
 
