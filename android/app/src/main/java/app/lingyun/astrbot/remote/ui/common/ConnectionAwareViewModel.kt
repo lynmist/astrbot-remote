@@ -3,6 +3,8 @@ package app.lingyun.astrbot.remote.ui.common
 import androidx.lifecycle.ViewModel
 import app.lingyun.astrbot.remote.core.api.AstrApi
 import app.lingyun.astrbot.remote.core.conn.ActiveConnection
+import app.lingyun.astrbot.remote.core.conn.AstrSession
+import app.lingyun.astrbot.remote.core.net.AstrException
 import app.lingyun.astrbot.remote.core.profile.ProfileStore
 import okhttp3.OkHttpClient
 
@@ -21,4 +23,13 @@ abstract class ConnectionAwareViewModel(
 
     /** 一定要有连接：没有就抛 [app.lingyun.astrbot.remote.core.net.AstrException.NoConnection]。 */
     protected suspend fun requireApi(): AstrApi = ActiveConnection.requireApi(store, http)
+
+    /**
+     * 需要 baseUrl / 凭据头 / 证书固定的页面（插件 WebView、裸文件下载）用它。
+     * 地址非法时抛 [AstrException.InvalidBaseUrl]，比「没有连接」更容易定位。
+     */
+    protected suspend fun requireSession(): AstrSession {
+        val profile = ActiveConnection.profile(store) ?: throw AstrException.NoConnection()
+        return ActiveConnection.session(profile, http)
+    }
 }

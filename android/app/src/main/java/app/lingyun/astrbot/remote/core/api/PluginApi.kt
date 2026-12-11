@@ -29,6 +29,9 @@ interface PluginEndpoints {
 
     suspend fun pluginChangelog(pluginId: String): String?
 
+    /** 插件视图入口配置：拿到的是带路径令牌的 `content_path`，不是 HTML 本身。 */
+    suspend fun pluginView(pluginId: String, viewName: String): PluginViewEntry
+
     /** 更新只接受 download_url / proxy，没有 reinstall 开关；返回体只有 message。 */
     suspend fun updatePlugin(pluginId: String)
 
@@ -111,6 +114,12 @@ internal class PluginApi(private val client: AstrClient) : PluginEndpoints {
         serializer = PluginDocPayload.serializer(),
         scope = "plugin",
     ).content
+
+    override suspend fun pluginView(pluginId: String, viewName: String): PluginViewEntry = client.get(
+        path = "api/v1/plugins/${pathSegment(pluginId)}/views/${pathSegment(viewName)}",
+        serializer = PluginViewEntry.serializer(),
+        scope = "plugin",
+    )
 
     override suspend fun updatePlugin(pluginId: String) {
         client.post(

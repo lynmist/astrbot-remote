@@ -72,6 +72,15 @@ object PinnedTls {
         return value.take(24) + "…"
     }
 
+    /** 与保存的指纹同格式：大写、冒号分隔的 SHA-256。WebView 的证书校验也用它。 */
+    fun fingerprintOf(certificate: X509Certificate): String = sha256(certificate.encoded)
+
+    fun fingerprintOf(encoded: ByteArray): String = sha256(encoded)
+
+    /** 证书链叶子与连接里保存的指纹一致时返回 true；没存指纹一律 false。 */
+    fun matches(fingerprint: String?, certificate: X509Certificate): Boolean =
+        !fingerprint.isNullOrBlank() && normalize(fingerprint) == fingerprintOf(certificate)
+
     private fun sha256(bytes: ByteArray): String =
         MessageDigest.getInstance("SHA-256").digest(bytes)
             .joinToString(":") { byte -> "%02X".format(byte) }

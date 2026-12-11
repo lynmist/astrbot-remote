@@ -76,6 +76,7 @@ import app.lingyun.astrbot.remote.ui.plugins.PluginConfigScreen
 import app.lingyun.astrbot.remote.ui.plugins.PluginDetailScreen
 import app.lingyun.astrbot.remote.ui.plugins.PluginDocScreen
 import app.lingyun.astrbot.remote.ui.plugins.PluginSourcesScreen
+import app.lingyun.astrbot.remote.ui.plugins.PluginViewScreen
 import app.lingyun.astrbot.remote.ui.plugins.PluginsScreen
 import app.lingyun.astrbot.remote.ui.providers.ProviderDetailScreen
 import app.lingyun.astrbot.remote.ui.providers.ProviderSourceNewScreen
@@ -265,6 +266,29 @@ fun AstrBotApp(
                     pluginId = pluginId,
                     onOpenConfig = { nav.navigate("plugin/config?pluginId=${Uri.encode(pluginId)}") },
                     onOpenDoc = { nav.navigate("plugin/doc?pluginId=${Uri.encode(pluginId)}") },
+                    onOpenView = { viewName ->
+                        nav.navigate("plugin/view?pluginId=${Uri.encode(pluginId)}&view=${Uri.encode(viewName)}")
+                    },
+                )
+            }
+            composable(
+                route = "plugin/view?pluginId={pluginId}&view={viewName}",
+                arguments = listOf(
+                    navArgument("pluginId") {
+                        type = NavType.StringType
+                        nullable = true
+                        defaultValue = ""
+                    },
+                    navArgument("viewName") {
+                        type = NavType.StringType
+                        nullable = true
+                        defaultValue = ""
+                    },
+                ),
+            ) { entry ->
+                PluginViewScreen(
+                    pluginId = entry.arguments?.getString("pluginId").orEmpty(),
+                    viewName = entry.arguments?.getString("viewName").orEmpty(),
                 )
             }
             composable(

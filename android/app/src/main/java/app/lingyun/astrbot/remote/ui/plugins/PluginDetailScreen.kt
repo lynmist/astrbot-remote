@@ -1,5 +1,6 @@
 package app.lingyun.astrbot.remote.ui.plugins
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -25,12 +26,14 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.lingyun.astrbot.remote.ui.common.RetryRow
 import app.lingyun.astrbot.remote.ui.theme.AstrDivider
+import app.lingyun.astrbot.remote.ui.theme.AstrLine
 
 @Composable
 fun PluginDetailScreen(
     pluginId: String,
     onOpenConfig: () -> Unit,
     onOpenDoc: () -> Unit,
+    onOpenView: (String) -> Unit,
     viewModel: PluginDetailViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -122,6 +125,44 @@ fun PluginDetailScreen(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     TextButton(onClick = onOpenConfig) { Text("编辑配置", fontSize = 12.sp) }
                     TextButton(onClick = onOpenDoc) { Text("文档", fontSize = 12.sp) }
+                }
+
+                val pages = plugin.views.filter { it.isStandalonePage }
+                if (pages.isNotEmpty()) {
+                    Spacer(Modifier.height(18.dp))
+                    AstrDivider()
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        text = "PLUGIN VIEWS",
+                        fontSize = 10.sp,
+                        letterSpacing = 1.6.sp,
+                        fontFamily = FontFamily.Monospace,
+                        color = colors.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    pages.forEach { page ->
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onOpenView(page.name) }
+                                .padding(vertical = 10.dp),
+                        ) {
+                            Text(
+                                text = page.displayTitle,
+                                fontSize = 14.sp,
+                                color = colors.onBackground,
+                            )
+                            page.description.takeIf { it.isNotBlank() }?.let { description ->
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    text = description,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.onSurfaceVariant,
+                                )
+                            }
+                        }
+                        AstrDivider(AstrLine.FAINT)
+                    }
                 }
 
                 state.message?.let {

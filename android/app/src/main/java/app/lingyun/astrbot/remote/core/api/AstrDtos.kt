@@ -17,6 +17,8 @@ data class PluginSummary(
     @SerialName("updates_enabled") val updatesEnabled: Boolean = true,
     val repo: String? = null,
     val pages: List<String> = emptyList(),
+    /** metadata 里声明的视图；`pages` 只是旧版的名字数组。 */
+    val views: List<PluginViewEntry> = emptyList(),
 ) {
     val title: String get() = displayName?.takeIf { it.isNotBlank() } ?: name
 

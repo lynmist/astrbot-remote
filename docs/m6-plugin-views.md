@@ -1,0 +1,62 @@
+# 插件页面（M6 初步）
+
+对应 AstrBot 4.30.3 的「插件可视化视图」：插件在 `metadata.yaml` 的 `views` 里声明页面，
+WebUI 用 iframe + bridge 打开；App 这边用 WebView + 自建宿主做同一件事。
+
+## 服务端契约
+
+| 用途 | 端点 | 返回 |
+|---|---|---|
+| 插件详情（含视图声明） | `GET /api/v1/plugins` 或 `/api/v1/plugins/{id}` | 每个插件带 `pages: [名字]`（旧）与 `views: [{name,title,description,target,i18n_key,icon_url}]` |
+| 视图入口配置 | `GET /api/v1/plugins/{id}/views/{name}` | `data.content_path`，形如 `/api/v1/plugins/<插件>/views/<视图>/_t/<令牌>/?asset_token=<令牌>` |
+| 视图 HTML / 资源 | `content_path` 及其相对路径 | 路径令牌自鉴权，令牌与 Dashboard 会话同寿命，只作用于这个插件的这个视图 |
+| 插件 Web API | `/api/v1/plugins/extensions/{plugin}/{endpoint}` | 插件自定义 JSON；bridge 的 `endpoint` 是插件内相对路径 |
+
+`target` 只有 `plugin_page` 能在 App 里独立打开；`chat_message` / `chat_workbench*` 需要聊天宿主，
+不在本轮范围。
+
+## 实现
+
+| 位置 | 作用 |
+|---|---|
+| `core/api/PluginViewUrls.kt` | `pluginViewUrl`（令牌地址 → WebView 地址，保留反代子路径、补 `theme`）；`pluginExtensionPath`（endpoint 白名单校验） |
+| `ui/plugins/PluginViewViewModel.kt` | 拉入口配置 + 当前连接（baseUrl / headers / pinned client / 指纹），组成 `PluginPageSession` |
+| `ui/plugins/PluginPage.kt` | WebView 宿主：加载令牌地址、注入 bridge 宿主 JS、`AstrBotHost` 原生桥、证书指纹校验、外链交给系统浏览器 |
+| `ui/plugins/PluginViewScreen.kt` | 页面骨架：标题、刷新、加载/错误/重试 |
+| `ui/plugins/PluginDetailScreen.kt` | `views` 里 `target == plugin_page` 的入口列表 |
+
+### bridge 协议
+
+官方宿主是 Vue 的 `PluginViewFrame.vue`，协议是 `postMessage`：
+
+- 宿主 → 页面：`{channel:"astrbot-plugin-page", kind:"context", context:{pluginName,pageName,pageTitle,target,isDark,themeColors,locale,i18n,...}}`
+- 页面 → 宿主：`{channel, kind:"ready"}`、`{channel, kind:"request", requestId, action, endpoint, params|body|...}`
+- 宿主 → 页面：`{channel, kind:"response", requestId, ok, data|error}`
+
+App 直接把宿主 JS 注入页面本身（页面里 `window.parent === window`，bridge 的 postMessage 会回到自己），
+所以不需要额外的 wrapper HTML，也不依赖 WebView 自己去访问插件接口。
+
+已支持：`api:get`、`api:post`。原生桥在 Kotlin 侧重新拼 `/plugins/extensions/...`、带当前连接的
+凭据头和 pinned client 同步执行，再把信封 unwrap 成官方宿主的返回形状。
+
+未支持（返回 `UNSUPPORTED_CAPABILITY`）：`files:upload`、`files:download`、`sse:subscribe`/`sse:unsubscribe`、
+`chat:fill` / `chat:send`（工作台专用）、`view.action`（消息卡片专用）。
+
+## 安全与证书
+
+- 不把 JWT 放进 WebView 的 `CookieManager`：HTML 与静态资源靠路径令牌，API 调用走原生桥。
+- 自签名证书：`WebViewClient.onReceivedSslError` 里用 `PinnedTls.matches(连接里保存的指纹, 叶子证书)`
+  判断，匹配才 `proceed()`，否则取消并提示先去连接页信任证书。系统 CA 走默认校验。
+- `shouldOverrideUrlLoading`：同 host 留在 WebView，外链交给系统浏览器；`file://` / `content://` 不加载。
+- WebView 关掉了文件访问与 content 访问，只开 JS 与 DOM storage。
+
+## 已知限制 / 下一步
+
+1. **反代子路径**：`content_path` 由 App 用 `baseUrl.resolve(...)` 拼，子路径没问题；但服务端注入的
+   bridge SDK 是绝对路径 `/api/plugin/page/bridge-sdk.js?...`，子路径部署时会 404。root 部署正常。
+   修法：在 `shouldInterceptRequest` 里只拦这个路径，用 OkHttp 取回 JS。
+2. **bridge 注入时机**：宿主在 `onPageFinished` 注入，bridge 的初始 `ready` 可能已经发过；宿主注入后
+   主动补一次 `context`，`bridge.ready()` 因此仍能 resolve。插件按文档 `await bridge.ready()` 再调接口即可。
+3. **交互卡片**：消息里的 `view` / `actionrow` 与 `POST /chat/views/{id}/actions` 还没接；
+   它们需要聊天宿主而不是独立 WebView。
+4. **上传 / 下载 / SSE**：需要 `@JavascriptInterface` 的流式通道或 OkHttp SSE 转发，留给下一轮。

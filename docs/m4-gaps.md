@@ -70,7 +70,8 @@
 
 ## M6：WebView 与发布
 
-- 插件页面：`GET /plugins/{id}/views` 列入口，`/plugins/{id}/views/{name}` 取 HTML；消息里的 `view`/`actionrow` 交互复用同一套桥接（回调 `/chat/views/{id}/actions`）。
+- **插件页面（初步完成）**：`GET /plugins/{id}/views` 列入口，`/plugins/{id}/views/{name}` 取带路径令牌的 `content_path`，插件详情里出现「插件页面」入口，WebView 直接加载令牌地址。页面里的 `window.AstrBotPluginView` 由自建宿主接管，`api:get` / `api:post` 走原生桥（复用凭据、证书固定与反代子路径）；上传/下载/SSE 暂返回 `UNSUPPORTED_CAPABILITY`。细节见 `docs/m6-plugin-views.md`。
+- **还没做**：消息里的 `view`/`actionrow` 交互卡片（回调 `/chat/views/{id}/actions`）、常驻工作台、插件页的上传/下载/SSE、反代子路径下注入的绝对路径 bridge SDK（root 部署正常）。
 - 通知：新消息、长任务完成、定时任务失败。需要 `POST_NOTIFICATIONS` 权限和前台服务/WorkManager 轮询，别用常驻 WebSocket。
 - 签名与发布：release keystore、`versionCode` 递增策略、GitHub Release 上传 APK + 变更说明。当前 release APK 由 CI 缓存的 debug keystore 签名，缓存一丢签名就变，装上去不能覆盖升级。
 
