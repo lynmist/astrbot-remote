@@ -5,6 +5,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.Serializable
+import okhttp3.Call
+import okhttp3.EventListener
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -16,6 +18,7 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.io.IOException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
@@ -181,6 +184,7 @@ class AstrClientTest {
     @Test
     fun `cancelling the coroutine aborts the in flight call`() {
         val arrived = CompletableDeferred<Unit>()
+        val cancelObserved = CompletableDeferred<Unit>()
         val release = CountDownLatch(1)
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
@@ -189,15 +193,38 @@ class AstrClientTest {
                 return ok()
             }
         }
+        val listener = object : EventListener() {
+            override fun canceled(call: Call, ioe: IOException) {
+                cancelObserved.complete(Unit)
+            }
 
-        runBlocking {
-            val job = launch { client().get("api/v1/ping", Ping.serializer()) }
-            arrived.await()
-            job.cancel()
-            // 阻塞式 execute 要等回调返回才结束；这里必须立刻退出。
-            withTimeout(1_000) { job.join() }
-            assertTrue(job.isCancelled)
+            override fun callFailed(call: Call, ioe: IOException) {
+                if (ioe.message?.contains("Canceled") == true) cancelObserved.complete(Unit)
+            }
         }
-        release.countDown()
+        val http = AstrClient.defaultHttpClient().newBuilder()
+            .connectTimeout(2, TimeUnit.SECONDS)
+            .callTimeout(3, TimeUnit.SECONDS)
+            .eventListener(listener)
+            .build()
+        val client = AstrClient(
+            baseUrl = AstrBaseUrl.parse(server.url("/").toString()),
+            credential = AstrCredential.ApiKey("abk_test"),
+            http = http,
+        )
+
+        try {
+            runBlocking {
+                val job = launch { client.get("api/v1/ping", Ping.serializer()) }
+                arrived.await()
+                job.cancel()
+                // 回调式 enqueue：协程要立刻结束，OkHttp 那边的请求也要真的被 cancel。
+                withTimeout(2_000) { job.join() }
+                withTimeout(2_000) { cancelObserved.await() }
+                assertTrue(job.isCancelled)
+            }
+        } finally {
+            release.countDown()
+        }
     }
 }

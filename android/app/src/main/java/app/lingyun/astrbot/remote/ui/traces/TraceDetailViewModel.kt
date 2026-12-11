@@ -38,7 +38,7 @@ class TraceDetailViewModel @Inject constructor(
                 _state.update { it.copy(loading = false, error = failure.displayMessage("读取失败")) }
                 return@launch
             }
-            val text = apiCall { PRETTY.encodeToString(JsonObject.serializer(), detail) }
+            val text = runCatching { PRETTY.encodeToString(JsonObject.serializer(), detail) }
                 .getOrElse { "{}" }
             _state.update { it.copy(text = text, loading = false, error = null) }
         }

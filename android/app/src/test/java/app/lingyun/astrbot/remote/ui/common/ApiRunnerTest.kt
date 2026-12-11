@@ -1,7 +1,6 @@
 package app.lingyun.astrbot.remote.ui.common
 
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

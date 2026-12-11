@@ -89,7 +89,12 @@ fun SystemConfigScreen(viewModel: SystemConfigViewModel = hiltViewModel()) {
         state.error?.let { message ->
             item {
                 Spacer(Modifier.height(10.dp))
-                RetryRow(message = message, onRetry = { viewModel.load() })
+                // 编辑中的错误多半是校验或保存失败：重试等于重载，会丢掉没保存的 JSON，所以只给红字。
+                if (state.editing) {
+                    Text(message, color = colors.error, style = MaterialTheme.typography.bodyMedium)
+                } else {
+                    RetryRow(message = message, onRetry = { viewModel.load() })
+                }
             }
         }
 

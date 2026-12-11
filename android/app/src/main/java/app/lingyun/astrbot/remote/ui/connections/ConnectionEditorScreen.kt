@@ -21,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -208,7 +209,8 @@ fun ConnectionEditorScreen(
             modifier = Modifier.fillMaxWidth(),
         )
 
-        var totp by rememberSaveable(profileId) { mutableStateOf("") }
+        // 一次性验证码不进 saved state：30 秒就失效，进程重建后重填即可。
+        var totp by remember(profileId) { mutableStateOf("") }
         OutlinedTextField(
             value = totp,
             onValueChange = { totp = it },

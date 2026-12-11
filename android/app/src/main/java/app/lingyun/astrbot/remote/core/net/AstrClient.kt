@@ -108,7 +108,11 @@ class AstrClient(
         }
 
         response.use {
-            val text = it.body?.string().orEmpty()
+            val text = try {
+                it.body?.string().orEmpty()
+            } catch (e: IOException) {
+                throw AstrException.Network(e)
+            }
             val serverMessage = errorMessage(text)
 
             when {
@@ -160,7 +164,9 @@ class AstrClient(
             }
 
             override fun onResponse(call: Call, response: Response) {
-                if (cont.isActive) cont.resume(response) else response.close()
+                // resume 和取消可能同时发生；取消赢了就由 onCancellation 关掉响应体，
+                // 否则响应体永远没人 close（连接一直占着）。
+                cont.resume(response) { _, value, _ -> value.close() }
             }
         })
     }

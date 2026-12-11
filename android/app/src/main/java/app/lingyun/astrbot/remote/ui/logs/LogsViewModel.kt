@@ -16,6 +16,7 @@ import app.lingyun.astrbot.remote.ui.common.displayMessage
 import app.lingyun.astrbot.remote.ui.common.launchApi
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -170,24 +171,25 @@ class LogsViewModel @Inject constructor(
                 return@launch
             }
             val sse = SseClient(PinnedTls.client(http, profile.certFingerprint))
-            runCatching {
-                try {
-                    sse.get(url, ActiveConnection.authHeaders(profile)).collect { payload ->
-                        val entry = runCatching {
-                            AstrClient.json.decodeFromString(LogEntry.serializer(), payload)
-                        }.getOrNull() ?: return@collect
-                        pending += entry
-                        val now = System.currentTimeMillis()
-                        if (now - lastFlush >= FLUSH_MS) {
-                            lastFlush = now
-                            flushPending()
-                        }
+            try {
+                sse.get(url, ActiveConnection.authHeaders(profile)).collect { payload ->
+                    val entry = runCatching {
+                        AstrClient.json.decodeFromString(LogEntry.serializer(), payload)
+                    }.getOrNull() ?: return@collect
+                    pending += entry
+                    val now = System.currentTimeMillis()
+                    if (now - lastFlush >= FLUSH_MS) {
+                        lastFlush = now
+                        flushPending()
                     }
-                } finally {
-                    flushPending()
                 }
-            }.onFailure { error ->
+            } catch (cancel: CancellationException) {
+                // 「停止实时」/ 离开页面会取消这个 job：不是错误，别写成红字。
+                throw cancel
+            } catch (error: Exception) {
                 _state.update { it.copy(live = false, error = error.message ?: "实时日志断开") }
+            } finally {
+                flushPending()
             }
         }
     }
