@@ -21,10 +21,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
@@ -32,54 +28,21 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.lingyun.astrbot.remote.BuildConfig
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import java.net.HttpURLConnection
-import java.net.URL
 
 private const val REPO_URL = "https://github.com/lynmist/astrbot-remote"
-private const val RELEASE_API = "https://api.github.com/repos/lynmist/astrbot-remote/releases/latest"
-private const val BUILD_DATE = "2026-12-07"
-
-private data class LatestRelease(val version: String, val publishedAt: String)
 
 @Composable
 fun AboutScreen(
     themeMode: String,
     onThemeModeChange: (String) -> Unit,
+    viewModel: AboutViewModel = hiltViewModel(),
 ) {
     val colors = MaterialTheme.colorScheme
     val uri = LocalUriHandler.current
-    val scope = rememberCoroutineScope()
-
-    var checking by remember { mutableStateOf(false) }
-    var status by remember { mutableStateOf<String?>(null) }
-    var latest by remember { mutableStateOf<LatestRelease?>(null) }
-
-    fun checkUpdate() {
-        if (checking) return
-        checking = true
-        status = null
-        scope.launch {
-            val release = fetchLatestRelease()
-            checking = false
-            if (release == null) {
-                status = "检查失败，请检查网络后重试"
-            } else if (release.version.isEmpty()) {
-                latest = null
-                status = "GitHub 上还没有发布 Release，发布后这里会提示新版本"
-            } else {
-                latest = release
-                status = if (isNewer(release.version, BuildConfig.VERSION_NAME)) {
-                    "发现新版本 v${release.version} · ${release.publishedAt}"
-                } else {
-                    "已是最新（v${BuildConfig.VERSION_NAME}）"
-                }
-            }
-        }
-    }
+    val ui by viewModel.state.collectAsStateWithLifecycle()
 
     LazyColumn(
         modifier = Modifier
@@ -104,16 +67,15 @@ fun AboutScreen(
 
         item { SectionLabel("版本") }
         item { InfoRow("当前版本", "v${BuildConfig.VERSION_NAME}") }
-        item { InfoRow("构建日期", BUILD_DATE) }
-        latest?.let { item { InfoRow("最新版本", "v${it.version} · ${it.publishedAt}") } }
+        ui.latest?.let { item { InfoRow("最新版本", "v${it.version} · ${it.publishedAt}") } }
         item {
             ActionRow(
                 label = "检查更新",
-                value = if (checking) "检查中…" else "检查",
-                onClick = { checkUpdate() },
+                value = if (ui.checking) "检查中…" else "检查",
+                onClick = { viewModel.check() },
             )
         }
-        status?.let {
+        ui.status?.let {
             item {
                 Text(
                     text = it,
@@ -296,39 +258,4 @@ private fun ThemeRow(
         }
     }
     RowDivider()
-}
-
-private suspend fun fetchLatestRelease(): LatestRelease? = withContext(Dispatchers.IO) {
-    runCatching {
-        val connection = URL(RELEASE_API).openConnection() as HttpURLConnection
-        connection.requestMethod = "GET"
-        connection.setRequestProperty("Accept", "application/vnd.github+json")
-        connection.setRequestProperty("User-Agent", "AstrBotRemote/${BuildConfig.VERSION_NAME}")
-        connection.connectTimeout = 8000
-        connection.readTimeout = 8000
-        try {
-            if (connection.responseCode == 404) return@runCatching LatestRelease("", "")
-            if (connection.responseCode !in 200..299) return@runCatching null
-            val body = connection.inputStream.bufferedReader().use { it.readText() }
-            val tag = Regex("\"tag_name\"\\s*:\\s*\"([^\"]+)\"")
-                .find(body)?.groupValues?.get(1) ?: return@runCatching null
-            val date = Regex("\"published_at\"\\s*:\\s*\"([^\"]+)\"")
-                .find(body)?.groupValues?.get(1)?.take(10).orEmpty()
-            LatestRelease(tag.removePrefix("v"), date)
-        } finally {
-            connection.disconnect()
-        }
-    }.getOrNull()
-}
-
-private fun isNewer(latest: String, current: String): Boolean {
-    fun parts(value: String) = value.split('.').mapNotNull { it.toIntOrNull() }
-    val a = parts(latest)
-    val b = parts(current)
-    for (i in 0 until maxOf(a.size, b.size)) {
-        val x = a.getOrElse(i) { 0 }
-        val y = b.getOrElse(i) { 0 }
-        if (x != y) return x > y
-    }
-    return false
 }

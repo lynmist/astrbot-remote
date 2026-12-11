@@ -81,7 +81,7 @@
 - `AstrApi` 已拆成 13 个域接口 + `AstrApi` 门面（`by` 委托，调用方零改动）；URL 编码收敛到 `UrlCodec`。
 - 连接层收敛为 `AstrSession`（api / baseUrl / headers / pinned http），adapters、deck、connections 不再各自拼 `AstrClient`。
 - 管理页 01–20 收敛为 `ManageEntry` 单一来源：序号/标题/副标题/路由集中维护，页眉统一 `MANAGE / NN`，`isSubPage` 改为「不在四个顶层路由里」。
-- 移除关于页两个未接线的开关和假的「清理缓存」。
+- 关于页的更新检查搬到 `core/update/UpdateChecker`（复用注入的 OkHttp + 序列化，base URL 可注入，有单测），界面由 `AboutViewModel` 驱动；移除两个未接线的开关与假的「清理缓存」。
 - 核心网络与解析有单测：HTTP 错误映射、ProviderConfigs、Market i18n、人格文件夹树、JsonTree、UrlCodec、Skills 文件契约、Neo 候选/发布与删除、插件配置字段（dict/template_list/file）、设备信任 cookie。
 
 仍欠：
@@ -91,7 +91,7 @@
 - **表单草稿**：编辑页多数没有 `rememberSaveable`，旋转或误触关闭会丢输入；表单对话框默认允许点外部关闭。
 - **视觉 token**：`LockedCard` 有 6 个变体、分割线有 7 种 alpha 字面量；`bodySmall` / `headlineMedium` 未定义，走 Material 默认值。
 - **无离线缓存/重试/分页**：断网就是空列表 + 一行错误；列表没有下拉刷新；长列表一次拉完。
-- **测试盲区**：ViewModel 状态机、SSE 生命周期、下载完整性没有测试；`About` 页的更新检查仍是 UI 里手写 HTTP + 正则 JSON（假开关已移除）。
+- **测试盲区**：ViewModel 状态机、SSE 生命周期、下载完整性没有测试。
 
 ## 明确不做（已知边界）
 
