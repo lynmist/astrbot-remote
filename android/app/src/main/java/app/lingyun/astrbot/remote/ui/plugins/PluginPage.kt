@@ -42,7 +42,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
-import app.lingyun.astrbot.remote.core.api.AstrClient
+import app.lingyun.astrbot.remote.core.net.AstrClient
 import app.lingyun.astrbot.remote.core.api.pluginExtensionPath
 import app.lingyun.astrbot.remote.core.api.pluginViewUrl
 import app.lingyun.astrbot.remote.core.net.PinnedTls
