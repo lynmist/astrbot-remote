@@ -1,13 +1,14 @@
 package app.lingyun.astrbot.remote.ui.skills
 
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.lingyun.astrbot.remote.core.api.AstrApi
 import app.lingyun.astrbot.remote.core.api.NeoSkillItem
 import app.lingyun.astrbot.remote.core.api.NeoSkillParser
-import app.lingyun.astrbot.remote.core.conn.ActiveConnection
-import app.lingyun.astrbot.remote.core.net.AstrException
 import app.lingyun.astrbot.remote.core.profile.ProfileStore
+import app.lingyun.astrbot.remote.ui.common.ConnectionAwareViewModel
+import app.lingyun.astrbot.remote.ui.common.apiCall
+import app.lingyun.astrbot.remote.ui.common.displayMessage
+import app.lingyun.astrbot.remote.ui.common.launchApi
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -19,9 +20,9 @@ import javax.inject.Inject
 /** Shipyard Neo 的候选 / 发布页。只做评估、发布与停用回滚，删除/同步/payload 留在桌面端。 */
 @HiltViewModel
 class NeoSkillsViewModel @Inject constructor(
-    private val store: ProfileStore,
-    private val http: OkHttpClient,
-) : ViewModel() {
+    store: ProfileStore,
+    http: OkHttpClient,
+) : ConnectionAwareViewModel(store, http) {
 
     data class UiState(
         val loading: Boolean = true,
@@ -41,12 +42,12 @@ class NeoSkillsViewModel @Inject constructor(
     private fun load(message: String?) {
         _state.update { it.copy(loading = true, error = null, message = message) }
         viewModelScope.launch {
-            val api = ActiveConnection.api(store, http) ?: run {
-                _state.update { it.copy(loading = false, error = "还没有可用的连接") }
+            val api = apiCall { requireApi() }.getOrElse { failure ->
+                _state.update { it.copy(loading = false, error = failure.displayMessage("读取 Neo 技能失败")) }
                 return@launch
             }
-            val candidatesResult = runCatching { api.neoCandidates() }
-            val releasesResult = runCatching { api.neoReleases() }
+            val candidatesResult = apiCall { api.neoCandidates() }
+            val releasesResult = apiCall { api.neoReleases() }
             val candidates = candidatesResult.getOrNull()
             val releases = releasesResult.getOrNull()
             if (candidates == null && releases == null) {
@@ -109,19 +110,14 @@ class NeoSkillsViewModel @Inject constructor(
     private fun mutate(key: String, success: String, action: suspend (AstrApi) -> Unit) {
         if (_state.value.busy != null) return
         _state.update { it.copy(busy = key, error = null, message = null) }
-        viewModelScope.launch {
-            val api = ActiveConnection.api(store, http)
-            if (api == null) {
-                _state.update { it.copy(busy = null, error = "还没有可用的连接") }
-                return@launch
-            }
-            try {
-                action(api)
-                _state.update { it.copy(busy = null) }
-                load(success)
-            } catch (e: AstrException) {
-                _state.update { it.copy(busy = null, error = e.message ?: "操作失败") }
-            }
+        viewModelScope.launchApi(
+            onError = { failure ->
+                _state.update { it.copy(busy = null, error = failure.displayMessage("操作失败")) }
+            },
+        ) {
+            action(requireApi())
+            _state.update { it.copy(busy = null) }
+            load(success)
         }
     }
 }

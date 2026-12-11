@@ -15,7 +15,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -31,9 +30,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.lingyun.astrbot.remote.core.api.KnowledgeBase
+import app.lingyun.astrbot.remote.ui.common.RetryRow
+import app.lingyun.astrbot.remote.ui.theme.AstrDivider
+import app.lingyun.astrbot.remote.ui.theme.AstrLine
 
 @Composable
 fun KnowledgeScreen(
@@ -79,7 +82,7 @@ fun KnowledgeScreen(
                 color = colors.onSurfaceVariant,
             )
             Spacer(Modifier.height(14.dp))
-            HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.45f))
+            AstrDivider()
         }
 
         state.message?.let { message ->
@@ -91,7 +94,7 @@ fun KnowledgeScreen(
         state.error?.let { message ->
             item {
                 Spacer(Modifier.height(10.dp))
-                Text(message, color = colors.error, style = MaterialTheme.typography.bodyMedium)
+                RetryRow(message = message, onRetry = { viewModel.refresh() })
             }
         }
 
@@ -140,7 +143,7 @@ fun KnowledgeScreen(
                         }
                     }
                 }
-                HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.3f))
+                AstrDivider(AstrLine.FAINT)
             }
         }
     }
@@ -148,6 +151,7 @@ fun KnowledgeScreen(
     if (state.creating) {
         AlertDialog(
             onDismissRequest = { viewModel.closeCreate() },
+            properties = DialogProperties(dismissOnClickOutside = false),
             title = { Text("新建知识库") },
             text = {
                 Column {

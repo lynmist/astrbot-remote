@@ -1,6 +1,5 @@
 package app.lingyun.astrbot.remote.ui.plugins
 
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.lingyun.astrbot.remote.core.api.PluginSummary
 import app.lingyun.astrbot.remote.core.conn.ActiveConnection
@@ -9,6 +8,11 @@ import app.lingyun.astrbot.remote.core.net.AstrException
 import app.lingyun.astrbot.remote.core.net.FileUploader
 import app.lingyun.astrbot.remote.core.net.PinnedTls
 import app.lingyun.astrbot.remote.core.profile.ProfileStore
+import app.lingyun.astrbot.remote.ui.common.ConnectionAwareViewModel
+import app.lingyun.astrbot.remote.ui.common.apiCall
+import app.lingyun.astrbot.remote.ui.common.displayMessage
+import app.lingyun.astrbot.remote.ui.common.isPermissionDenied
+import app.lingyun.astrbot.remote.ui.common.launchApi
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -19,9 +23,9 @@ import javax.inject.Inject
 
 @HiltViewModel
 class PluginsViewModel @Inject constructor(
-    private val store: ProfileStore,
-    private val http: OkHttpClient,
-) : ViewModel() {
+    store: ProfileStore,
+    http: OkHttpClient,
+) : ConnectionAwareViewModel(store, http) {
 
     data class UiState(
         val rows: List<PluginSummary> = emptyList(),
@@ -39,25 +43,19 @@ class PluginsViewModel @Inject constructor(
 
     fun refresh() {
         viewModelScope.launch {
-            val api = ActiveConnection.api(store, http)
-            if (api == null) {
-                _state.update { it.copy(loading = false, error = "还没有可用的连接") }
-                return@launch
+            val loaded = apiCall { requireApi().plugins() }
+            _state.update { current ->
+                loaded.fold(
+                    onSuccess = { plugins -> current.copy(rows = plugins, loading = false, locked = false, error = null) },
+                    onFailure = { failure ->
+                        current.copy(
+                            loading = false,
+                            locked = failure.isPermissionDenied(),
+                            error = if (failure is AstrException.Forbidden) null else failure.displayMessage("读取失败"),
+                        )
+                    },
+                )
             }
-            val result = runCatching { api.plugins() }
-            val plugins = result.getOrNull()
-            if (plugins == null) {
-                val failure = result.exceptionOrNull()
-                _state.update {
-                    it.copy(
-                        loading = false,
-                        locked = failure is AstrException.Forbidden || failure is AstrException.Unauthorized,
-                        error = if (failure is AstrException.Forbidden) null else failure?.message ?: "读取失败",
-                    )
-                }
-                return@launch
-            }
-            _state.update { it.copy(rows = plugins, loading = false, locked = false, error = null) }
         }
     }
 
@@ -94,21 +92,22 @@ class PluginsViewModel @Inject constructor(
         _state.update { current ->
             current.copy(rows = current.rows.map { if (it.name == plugin.name) it.copy(activated = enabled) else it })
         }
-        viewModelScope.launch {
-            try {
-                val api = ActiveConnection.api(store, http) ?: return@launch
-                api.setPluginEnabled(plugin.name, enabled)
-                _state.update { it.copy(message = "${plugin.title} 已${if (enabled) "启用" else "停用"}") }
-                refresh()
-            } catch (e: AstrException) {
+        viewModelScope.launchApi(
+            onError = { failure ->
                 _state.update { current ->
                     current.copy(
                         rows = current.rows.map {
                             if (it.name == plugin.name) it.copy(activated = plugin.activated) else it
                         },
-                        message = e.message ?: "切换失败",
+                        message = failure.displayMessage("切换失败"),
                     )
                 }
+            },
+        ) {
+            try {
+                requireApi().setPluginEnabled(plugin.name, enabled)
+                _state.update { it.copy(message = "${plugin.title} 已${if (enabled) "启用" else "停用"}") }
+                refresh()
             } finally {
                 toggling.update { it - plugin.name }
             }

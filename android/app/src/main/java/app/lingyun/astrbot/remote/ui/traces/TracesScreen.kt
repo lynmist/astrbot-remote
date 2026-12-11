@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -29,6 +28,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.lingyun.astrbot.remote.ui.common.RetryRow
+import app.lingyun.astrbot.remote.ui.theme.AstrDivider
+import app.lingyun.astrbot.remote.ui.theme.AstrLine
 
 @Composable
 fun TracesScreen(
@@ -94,13 +96,13 @@ fun TracesScreen(
             }) {
                 Text("搜索", fontSize = 11.sp, color = colors.primary)
             }
-            HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.45f))
+            AstrDivider()
         }
 
         state.error?.let { message ->
             item {
                 Spacer(Modifier.height(12.dp))
-                Text(message, color = colors.error, style = MaterialTheme.typography.bodyMedium)
+                RetryRow(message = message, onRetry = { viewModel.refresh() })
             }
         }
 
@@ -169,6 +171,6 @@ private fun TraceRowView(row: TracesViewModel.TraceRow, onClick: () -> Unit) {
             }
             Text("›", fontSize = 16.sp, color = colors.onSurfaceVariant)
         }
-        HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.3f))
+        AstrDivider(AstrLine.FAINT)
     }
 }

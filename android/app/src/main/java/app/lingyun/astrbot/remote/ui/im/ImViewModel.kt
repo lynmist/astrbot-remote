@@ -1,10 +1,12 @@
 package app.lingyun.astrbot.remote.ui.im
 
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.lingyun.astrbot.remote.core.api.ImUmo
-import app.lingyun.astrbot.remote.core.conn.ActiveConnection
 import app.lingyun.astrbot.remote.core.profile.ProfileStore
+import app.lingyun.astrbot.remote.ui.common.ConnectionAwareViewModel
+import app.lingyun.astrbot.remote.ui.common.apiCall
+import app.lingyun.astrbot.remote.ui.common.displayMessage
+import app.lingyun.astrbot.remote.ui.common.launchApi
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -19,9 +21,9 @@ import javax.inject.Inject
  */
 @HiltViewModel
 class ImViewModel @Inject constructor(
-    private val store: ProfileStore,
-    private val http: OkHttpClient,
-) : ViewModel() {
+    store: ProfileStore,
+    http: OkHttpClient,
+) : ConnectionAwareViewModel(store, http) {
 
     data class UiState(
         val loading: Boolean = true,
@@ -48,29 +50,17 @@ class ImViewModel @Inject constructor(
         viewModelScope.launch {
             _state.update { it.copy(loading = true, error = null) }
 
-            val api = ActiveConnection.api(store, http)
-            if (api == null) {
-                _state.update { it.copy(loading = false, error = "还没有可用的连接") }
-                return@launch
-            }
-
-            val result = runCatching { api.imBots() }
-            val bots = result.getOrNull()
-            if (bots == null) {
-                _state.update {
-                    it.copy(
-                        loading = false,
-                        error = result.exceptionOrNull()?.message ?: "读取平台列表失败",
-                    )
-                }
-                return@launch
-            }
-
-            _state.update {
-                it.copy(
-                    loading = false,
-                    bots = bots,
-                    bot = it.bot.takeIf { current -> current in bots } ?: bots.firstOrNull().orEmpty(),
+            val loaded = apiCall { requireApi().imBots() }
+            _state.update { current ->
+                loaded.fold(
+                    onSuccess = { bots ->
+                        current.copy(
+                            loading = false,
+                            bots = bots,
+                            bot = current.bot.takeIf { value -> value in bots } ?: bots.firstOrNull().orEmpty(),
+                        )
+                    },
+                    onFailure = { failure -> current.copy(loading = false, error = failure.displayMessage("读取平台列表失败")) },
                 )
             }
         }
@@ -89,24 +79,15 @@ class ImViewModel @Inject constructor(
         if (!current.ready) return
 
         _state.update { it.copy(sending = true, error = null, sent = null) }
-        viewModelScope.launch {
-            val api = ActiveConnection.api(store, http)
-            if (api == null) {
-                _state.update { it.copy(sending = false, error = "连接地址无效") }
-                return@launch
+        viewModelScope.launchApi(
+            onError = { failure ->
+                _state.update { it.copy(sending = false, error = failure.displayMessage("发送失败")) }
+            },
+        ) {
+            requireApi().sendImMessage(current.umo, current.text.trim())
+            _state.update {
+                it.copy(sending = false, text = "", sent = "已发送 · ${current.umo}")
             }
-
-            runCatching { api.sendImMessage(current.umo, current.text.trim()) }
-                .onSuccess {
-                    _state.update {
-                        it.copy(sending = false, text = "", sent = "已发送 · ${current.umo}")
-                    }
-                }
-                .onFailure { error ->
-                    _state.update {
-                        it.copy(sending = false, error = error.message ?: "发送失败")
-                    }
-                }
         }
     }
 }

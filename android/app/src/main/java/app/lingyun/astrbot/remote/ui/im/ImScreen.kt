@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -30,6 +29,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.lingyun.astrbot.remote.ui.common.RetryRow
+import app.lingyun.astrbot.remote.ui.theme.AstrDivider
 
 /**
  * 消息推送：选平台、选会话类型、填会话 ID，发一条纯文本。
@@ -64,7 +65,7 @@ fun ImScreen(viewModel: ImViewModel = hiltViewModel()) {
             color = colors.onSurfaceVariant,
         )
         Spacer(Modifier.height(22.dp))
-        HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.45f))
+        AstrDivider()
 
         SectionLabel("01", "平台")
         when {
@@ -146,11 +147,7 @@ fun ImScreen(viewModel: ImViewModel = hiltViewModel()) {
 
         state.error?.takeIf { state.bots.isNotEmpty() }?.let { message ->
             Spacer(Modifier.height(4.dp))
-            Text(
-                text = message,
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.error,
-            )
+            RetryRow(message = message, onRetry = { viewModel.load() })
         }
         state.sent?.let { message ->
             Spacer(Modifier.height(4.dp))

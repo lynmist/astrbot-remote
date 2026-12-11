@@ -1,9 +1,11 @@
 package app.lingyun.astrbot.remote.ui.config
 
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import app.lingyun.astrbot.remote.core.conn.ActiveConnection
 import app.lingyun.astrbot.remote.core.profile.ProfileStore
+import app.lingyun.astrbot.remote.ui.common.ConnectionAwareViewModel
+import app.lingyun.astrbot.remote.ui.common.apiCall
+import app.lingyun.astrbot.remote.ui.common.displayMessage
+import app.lingyun.astrbot.remote.ui.common.launchApi
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -18,9 +20,9 @@ import javax.inject.Inject
 /** 单个配置档的内容编辑：读 `{config}`，保存时整份 config 回传。 */
 @HiltViewModel
 class ConfigProfileDetailViewModel @Inject constructor(
-    private val store: ProfileStore,
-    private val http: OkHttpClient,
-) : ViewModel() {
+    store: ProfileStore,
+    http: OkHttpClient,
+) : ConnectionAwareViewModel(store, http) {
 
     data class UiState(
         val id: String = "",
@@ -38,25 +40,18 @@ class ConfigProfileDetailViewModel @Inject constructor(
     fun load(id: String) {
         _state.update { it.copy(id = id, loading = true, error = null) }
         viewModelScope.launch {
-            val api = ActiveConnection.api(store, http)
-            if (api == null) {
-                _state.update { it.copy(loading = false, error = "还没有可用的连接") }
-                return@launch
-            }
-            val result = runCatching { api.configProfile(id) }
-            val payload = result.getOrNull()
-            if (payload == null) {
-                _state.update {
-                    it.copy(loading = false, error = result.exceptionOrNull()?.message ?: "读取失败")
-                }
-                return@launch
-            }
-            _state.update {
-                it.copy(
-                    text = pretty(payload.config),
-                    loading = false,
-                    editing = false,
-                    error = null,
+            val loaded = apiCall { requireApi().configProfile(id) }
+            _state.update { current ->
+                loaded.fold(
+                    onSuccess = { payload ->
+                        current.copy(
+                            text = pretty(payload.config),
+                            loading = false,
+                            editing = false,
+                            error = null,
+                        )
+                    },
+                    onFailure = { failure -> current.copy(loading = false, error = failure.displayMessage("读取失败")) },
                 )
             }
         }
@@ -77,21 +72,16 @@ class ConfigProfileDetailViewModel @Inject constructor(
             return
         }
         _state.update { it.copy(saving = true, error = null) }
-        viewModelScope.launch {
-            val api = ActiveConnection.api(store, http)
-            if (api == null) {
-                _state.update { it.copy(saving = false, error = "还没有可用的连接") }
-                return@launch
+        viewModelScope.launchApi(
+            onError = { failure ->
+                _state.update { it.copy(saving = false, error = failure.displayMessage("保存失败")) }
+            },
+        ) {
+            requireApi().saveConfigProfile(current.id, config)
+            _state.update {
+                it.copy(saving = false, editing = false, message = "已保存 ${current.id}")
             }
-            try {
-                api.saveConfigProfile(current.id, config)
-                _state.update {
-                    it.copy(saving = false, editing = false, message = "已保存 ${current.id}")
-                }
-                load(current.id)
-            } catch (e: Exception) {
-                _state.update { it.copy(saving = false, error = e.message ?: "保存失败") }
-            }
+            load(current.id)
         }
     }
 

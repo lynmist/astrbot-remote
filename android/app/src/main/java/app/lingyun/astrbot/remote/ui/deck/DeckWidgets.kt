@@ -2,7 +2,6 @@ package app.lingyun.astrbot.remote.ui.deck
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,10 +14,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -32,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.lingyun.astrbot.remote.ui.theme.AstrDivider
 import kotlinx.coroutines.delay
 
 @Composable
@@ -52,7 +50,7 @@ internal fun RuntimeBlock(seconds: Long) {
             color = colors.onSurfaceVariant,
         )
         Spacer(Modifier.height(16.dp))
-        HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.45f))
+        AstrDivider()
     }
 }
 
@@ -103,7 +101,7 @@ internal fun Metrics(stats: app.lingyun.astrbot.remote.core.api.SystemStats) {
             )
         }
         Spacer(Modifier.height(2.dp))
-        HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.45f))
+        AstrDivider()
     }
 }
 
@@ -171,7 +169,7 @@ internal fun HostBlock(stats: app.lingyun.astrbot.remote.core.api.SystemStats) {
             )
         }
         Spacer(Modifier.height(2.dp))
-        HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.45f))
+        AstrDivider()
     }
 }
 
@@ -202,7 +200,7 @@ internal fun UsageBlock(stats: app.lingyun.astrbot.remote.core.api.SystemStats) 
             color = colors.onSurfaceVariant,
         )
         Spacer(Modifier.height(2.dp))
-        HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.45f))
+        AstrDivider()
     }
 }
 
@@ -292,41 +290,6 @@ internal fun LatencyCard(samples: List<Long>) {
                     center = Offset(size.width, lastY),
                 )
             }
-        }
-    }
-}
-
-@Composable
-internal fun LockedCard(onOpenConnections: () -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .border(1.dp, colors.outline.copy(alpha = 0.6f))
-            .padding(18.dp),
-    ) {
-        Text(
-            text = "LOCKED",
-            fontSize = 10.sp,
-            letterSpacing = 1.6.sp,
-            fontFamily = FontFamily.Monospace,
-            color = colors.error,
-        )
-        Spacer(Modifier.height(8.dp))
-        Text(
-            text = "总览读取的是系统统计，API Key 拿不到这个 scope。",
-            style = MaterialTheme.typography.bodyMedium,
-            color = colors.onBackground,
-        )
-        Spacer(Modifier.height(6.dp))
-        Text(
-            text = "在连接编辑页填管理员账号，建立一个会话就解锁。",
-            style = MaterialTheme.typography.bodySmall,
-            color = colors.onSurfaceVariant,
-        )
-        Spacer(Modifier.height(6.dp))
-        TextButton(onClick = onOpenConnections) {
-            Text(text = "去连接页", fontSize = 12.sp)
         }
     }
 }

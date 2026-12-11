@@ -1,12 +1,13 @@
 package app.lingyun.astrbot.remote.ui.skills
 
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.lingyun.astrbot.remote.core.api.SkillEntry
 import app.lingyun.astrbot.remote.core.api.SkillFilePayload
-import app.lingyun.astrbot.remote.core.conn.ActiveConnection
-import app.lingyun.astrbot.remote.core.net.AstrException
 import app.lingyun.astrbot.remote.core.profile.ProfileStore
+import app.lingyun.astrbot.remote.ui.common.ConnectionAwareViewModel
+import app.lingyun.astrbot.remote.ui.common.apiCall
+import app.lingyun.astrbot.remote.ui.common.displayMessage
+import app.lingyun.astrbot.remote.ui.common.launchApi
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -17,9 +18,9 @@ import javax.inject.Inject
 
 @HiltViewModel
 class SkillFilesViewModel @Inject constructor(
-    private val store: ProfileStore,
-    private val http: OkHttpClient,
-) : ViewModel() {
+    store: ProfileStore,
+    http: OkHttpClient,
+) : ConnectionAwareViewModel(store, http) {
 
     data class UiState(
         val skillName: String = "",
@@ -49,24 +50,20 @@ class SkillFilesViewModel @Inject constructor(
             )
         }
         viewModelScope.launch {
-            val api = ActiveConnection.api(store, http) ?: run {
-                _state.update { it.copy(loading = false, error = "还没有可用的连接") }
-                return@launch
-            }
-            val result = runCatching { api.skillFiles(skillName, path) }
-            val payload = result.getOrNull()
-            if (payload == null) {
-                _state.update {
-                    it.copy(loading = false, error = result.exceptionOrNull()?.message ?: "读取失败")
-                }
-                return@launch
-            }
-            _state.update {
-                it.copy(
-                    loading = false,
-                    path = payload.path,
-                    entries = payload.entries,
-                    error = null,
+            val loaded = apiCall { requireApi().skillFiles(skillName, path) }
+            _state.update { current ->
+                loaded.fold(
+                    onSuccess = { payload ->
+                        current.copy(
+                            loading = false,
+                            path = payload.path,
+                            entries = payload.entries,
+                            error = null,
+                        )
+                    },
+                    onFailure = { failure ->
+                        current.copy(loading = false, error = failure.displayMessage("读取失败"))
+                    },
                 )
             }
         }
@@ -84,20 +81,16 @@ class SkillFilesViewModel @Inject constructor(
         val skillName = _state.value.skillName
         _state.update { it.copy(loading = true, error = null, message = null) }
         viewModelScope.launch {
-            val api = ActiveConnection.api(store, http) ?: run {
-                _state.update { it.copy(loading = false, error = "还没有可用的连接") }
-                return@launch
-            }
-            val result = runCatching { api.skillFile(skillName, path) }
-            val file = result.getOrNull()
-            if (file == null) {
-                _state.update {
-                    it.copy(loading = false, error = result.exceptionOrNull()?.message ?: "读取文件失败")
-                }
-                return@launch
-            }
-            _state.update {
-                it.copy(loading = false, file = file, draft = file.content, error = null)
+            val loaded = apiCall { requireApi().skillFile(skillName, path) }
+            _state.update { current ->
+                loaded.fold(
+                    onSuccess = { file ->
+                        current.copy(loading = false, file = file, draft = file.content, error = null)
+                    },
+                    onFailure = { failure ->
+                        current.copy(loading = false, error = failure.displayMessage("读取文件失败"))
+                    },
+                )
             }
         }
     }
@@ -122,18 +115,14 @@ class SkillFilesViewModel @Inject constructor(
         val current = _state.value
         val file = current.file ?: return
         if (current.saving || !file.editable) return
-        viewModelScope.launch {
+        viewModelScope.launchApi(
+            onError = { failure ->
+                _state.update { it.copy(saving = false, error = failure.displayMessage("保存失败")) }
+            },
+        ) {
             _state.update { it.copy(saving = true, error = null, message = null) }
-            val api = ActiveConnection.api(store, http) ?: run {
-                _state.update { it.copy(saving = false, error = "还没有可用的连接") }
-                return@launch
-            }
-            try {
-                api.saveSkillFile(current.skillName, file.path, current.draft)
-                _state.update { it.copy(saving = false, message = "已保存 ${file.path}") }
-            } catch (e: AstrException) {
-                _state.update { it.copy(saving = false, error = e.message ?: "保存失败") }
-            }
+            requireApi().saveSkillFile(current.skillName, file.path, current.draft)
+            _state.update { it.copy(saving = false, message = "已保存 ${file.path}") }
         }
     }
 }

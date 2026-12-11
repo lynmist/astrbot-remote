@@ -1,6 +1,5 @@
 package app.lingyun.astrbot.remote.ui.connections
 
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.lingyun.astrbot.remote.core.auth.AuthApi
 import app.lingyun.astrbot.remote.core.conn.ActiveConnection
@@ -14,6 +13,7 @@ import app.lingyun.astrbot.remote.core.net.PinnedTls
 import app.lingyun.astrbot.remote.core.profile.Profile
 import app.lingyun.astrbot.remote.core.profile.ProfileCorruptedException
 import app.lingyun.astrbot.remote.core.profile.ProfileStore
+import app.lingyun.astrbot.remote.ui.common.ConnectionAwareViewModel
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -30,13 +30,14 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
+import java.util.UUID
 import javax.inject.Inject
 
 @HiltViewModel
 class ConnectionsViewModel @Inject constructor(
-    private val store: ProfileStore,
-    private val http: OkHttpClient,
-) : ViewModel() {
+    store: ProfileStore,
+    http: OkHttpClient,
+) : ConnectionAwareViewModel(store, http) {
 
     data class Row(val profile: Profile, val probe: ProbeResult? = null)
 
@@ -47,7 +48,15 @@ class ConnectionsViewModel @Inject constructor(
         val message: String? = null,
     )
 
+    /**
+     * 编辑页草稿。放在 ViewModel 里而不是 `remember`：
+     * 旋转、分屏重建都不丢输入；密码 / API Key 也不会被写进 saved instance state。
+     */
+    data class Draft(val targetId: String?, val profile: Profile)
+
     private val probes = MutableStateFlow<Map<String, ProbeResult>>(emptyMap())
+    private val _draft = MutableStateFlow<Draft?>(null)
+    val draft: StateFlow<Draft?> = _draft
     private val busy = MutableStateFlow(false)
     private val message = MutableStateFlow<String?>(null)
     private val refreshLock = Mutex()
@@ -93,6 +102,32 @@ class ConnectionsViewModel @Inject constructor(
                 refreshLock.unlock()
             }
         }
+    }
+
+    /**
+     * 编辑页进入时调一次。编辑已有连接时档案是异步读出来的：先给 null，
+     * 读到后再种进草稿；同一个 targetId 已经有草稿就不再覆盖用户输入。
+     */
+    fun beginDraft(targetId: String?, seed: Profile?) {
+        val current = _draft.value
+        if (current != null && current.targetId == targetId) {
+            if (seed != null && current.profile.id != seed.id) {
+                _draft.value = current.copy(profile = seed)
+            }
+            return
+        }
+        when {
+            targetId == null -> _draft.value = Draft(
+                targetId = null,
+                profile = Profile(id = UUID.randomUUID().toString(), name = "", baseUrl = ""),
+            )
+            seed != null -> _draft.value = Draft(targetId = targetId, profile = seed)
+        }
+    }
+
+    /** 字段级更新：始终基于最新草稿，避免拿着旧快照把别的字段写回去。 */
+    fun editDraft(transform: (Profile) -> Profile) {
+        _draft.update { current -> current?.copy(profile = transform(current.profile)) }
     }
 
     fun activate(id: String) {

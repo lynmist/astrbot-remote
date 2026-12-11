@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -19,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.lingyun.astrbot.remote.ui.theme.AstrDivider
 
 @Composable
 fun ManageScreen(onOpen: (ManageEntry) -> Unit) {
@@ -59,7 +59,7 @@ fun ManageScreen(onOpen: (ManageEntry) -> Unit) {
                 onClick = { onOpen(entry) },
             )
             if (position != ManageEntry.entries.lastIndex) {
-                HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.45f))
+                AstrDivider()
             }
         }
 

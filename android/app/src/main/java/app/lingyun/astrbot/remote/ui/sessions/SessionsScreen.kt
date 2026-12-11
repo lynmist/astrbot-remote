@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -27,10 +26,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.lingyun.astrbot.remote.core.api.SessionGroup
 import app.lingyun.astrbot.remote.core.api.SessionRuleItem
+import app.lingyun.astrbot.remote.ui.common.RetryRow
+import app.lingyun.astrbot.remote.ui.theme.AstrDivider
+import app.lingyun.astrbot.remote.ui.theme.AstrLine
 
 @Composable
 fun SessionsScreen(viewModel: SessionsViewModel = hiltViewModel()) {
@@ -72,7 +75,7 @@ fun SessionsScreen(viewModel: SessionsViewModel = hiltViewModel()) {
                 color = colors.onSurfaceVariant,
             )
             Spacer(Modifier.height(14.dp))
-            HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.45f))
+            AstrDivider()
             Spacer(Modifier.height(10.dp))
             Text(
                 text = "规则",
@@ -91,7 +94,7 @@ fun SessionsScreen(viewModel: SessionsViewModel = hiltViewModel()) {
         state.error?.let { message ->
             item {
                 Spacer(Modifier.height(8.dp))
-                Text(message, color = colors.error, style = MaterialTheme.typography.bodyMedium)
+                RetryRow(message = message, onRetry = { viewModel.refresh() })
             }
         }
 
@@ -134,7 +137,7 @@ fun SessionsScreen(viewModel: SessionsViewModel = hiltViewModel()) {
                     Text("新建分组", fontSize = 11.sp)
                 }
             }
-            HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.45f))
+            AstrDivider()
         }
 
         if (state.groups.isEmpty()) {
@@ -165,7 +168,7 @@ fun SessionsScreen(viewModel: SessionsViewModel = hiltViewModel()) {
                         Text("删除", fontSize = 10.sp, color = colors.error)
                     }
                 }
-                HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.3f))
+                AstrDivider(AstrLine.FAINT)
             }
         }
     }
@@ -173,6 +176,7 @@ fun SessionsScreen(viewModel: SessionsViewModel = hiltViewModel()) {
     if (state.creatingGroup) {
         AlertDialog(
             onDismissRequest = { viewModel.closeCreateGroup() },
+            properties = DialogProperties(dismissOnClickOutside = false),
             title = { Text("新建分组") },
             text = {
                 OutlinedTextField(
@@ -241,5 +245,5 @@ private fun RuleRow(
             }
         }
     }
-    HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.3f))
+    AstrDivider(AstrLine.FAINT)
 }

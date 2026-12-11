@@ -1,13 +1,11 @@
 package app.lingyun.astrbot.remote.ui.adapters
 
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import app.lingyun.astrbot.remote.core.api.AstrApi
-import app.lingyun.astrbot.remote.core.api.BotType
-import app.lingyun.astrbot.remote.core.conn.ActiveConnection
-import app.lingyun.astrbot.remote.core.net.AstrClient
-import app.lingyun.astrbot.remote.core.net.AstrException
 import app.lingyun.astrbot.remote.core.profile.ProfileStore
+import app.lingyun.astrbot.remote.ui.common.ConnectionAwareViewModel
+import app.lingyun.astrbot.remote.ui.common.apiCall
+import app.lingyun.astrbot.remote.ui.common.displayMessage
+import app.lingyun.astrbot.remote.ui.common.launchApi
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -24,9 +22,9 @@ import javax.inject.Inject
 
 @HiltViewModel
 class AdapterEditorViewModel @Inject constructor(
-    private val store: ProfileStore,
-    private val http: OkHttpClient,
-) : ViewModel() {
+    store: ProfileStore,
+    http: OkHttpClient,
+) : ConnectionAwareViewModel(store, http) {
 
     data class TypeOption(
         val type: String,
@@ -54,13 +52,12 @@ class AdapterEditorViewModel @Inject constructor(
 
     fun load(botId: String?) {
         viewModelScope.launch {
-            val api = ActiveConnection.api(store, http)
-            if (api == null) {
-                _state.update { it.copy(loading = false, error = "还没有可用的连接") }
+            val api = apiCall { requireApi() }.getOrElse { failure ->
+                _state.update { it.copy(loading = false, error = failure.displayMessage("读取失败")) }
                 return@launch
             }
 
-            val types = runCatching { api.botTypes() }.getOrElse { emptyList() }
+            val types = apiCall { api.botTypes() }.getOrElse { emptyList() }
             val options = types.map {
                 TypeOption(
                     type = it.type,
@@ -84,7 +81,7 @@ class AdapterEditorViewModel @Inject constructor(
                 return@launch
             }
 
-            val config = runCatching { api.botConfig(botId) }.getOrNull()
+            val config = apiCall { api.botConfig(botId) }.getOrNull()
             if (config == null) {
                 _state.update {
                     it.copy(loading = false, types = options, error = "读不到这个适配器的配置")
@@ -156,29 +153,26 @@ class AdapterEditorViewModel @Inject constructor(
             put("enable", JsonPrimitive(current.enabled))
         }
 
-        viewModelScope.launch {
+        viewModelScope.launchApi(
+            onError = { failure ->
+                _state.update { it.copy(saving = false, error = failure.displayMessage("保存失败")) }
+            },
+        ) {
             _state.update { it.copy(saving = true, error = null, message = null) }
-            try {
-                val api = ActiveConnection.api(store, http) ?: throw AstrException.Network(IllegalStateException("没有连接"))
-                if (botId.isNullOrBlank()) api.createBot(merged) else api.updateBot(botId, merged)
-                _state.update { it.copy(saving = false, message = "已保存") }
-            } catch (e: AstrException) {
-                _state.update { it.copy(saving = false, error = e.message ?: "保存失败") }
-            } catch (e: Exception) {
-                _state.update { it.copy(saving = false, error = e.message ?: "保存失败") }
-            }
+            val api = requireApi()
+            if (botId.isNullOrBlank()) api.createBot(merged) else api.updateBot(botId, merged)
+            _state.update { it.copy(saving = false, message = "已保存") }
         }
     }
 
     fun delete(botId: String, cleanup: List<String> = emptyList(), onDeleted: () -> Unit) {
-        viewModelScope.launch {
-            try {
-                val api = ActiveConnection.api(store, http) ?: return@launch
-                api.deleteBot(botId, cleanup)
-                onDeleted()
-            } catch (e: AstrException) {
-                _state.update { it.copy(error = e.message ?: "删除失败") }
-            }
+        viewModelScope.launchApi(
+            onError = { failure ->
+                _state.update { it.copy(error = failure.displayMessage("删除失败")) }
+            },
+        ) {
+            requireApi().deleteBot(botId, cleanup)
+            onDeleted()
         }
     }
 

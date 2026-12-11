@@ -1,7 +1,6 @@
 package app.lingyun.astrbot.remote.ui.conversations
 
 import android.content.Context
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.lingyun.astrbot.remote.core.api.ConversationDetail
 import app.lingyun.astrbot.remote.core.api.JsonTree
@@ -11,6 +10,10 @@ import app.lingyun.astrbot.remote.core.net.AstrClient
 import app.lingyun.astrbot.remote.core.net.FileDownloader
 import app.lingyun.astrbot.remote.core.net.PinnedTls
 import app.lingyun.astrbot.remote.core.profile.ProfileStore
+import app.lingyun.astrbot.remote.ui.common.ConnectionAwareViewModel
+import app.lingyun.astrbot.remote.ui.common.apiCall
+import app.lingyun.astrbot.remote.ui.common.displayMessage
+import app.lingyun.astrbot.remote.ui.common.launchApi
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -33,10 +36,10 @@ import javax.inject.Inject
  */
 @HiltViewModel
 class ConversationDetailViewModel @Inject constructor(
-    private val store: ProfileStore,
-    private val http: OkHttpClient,
+    store: ProfileStore,
+    http: OkHttpClient,
     @ApplicationContext private val context: Context,
-) : ViewModel() {
+) : ConnectionAwareViewModel(store, http) {
 
     data class Message(val role: String, val text: String)
 
@@ -60,20 +63,13 @@ class ConversationDetailViewModel @Inject constructor(
     fun load(cid: String, userId: String) {
         _state.update { it.copy(cid = cid, userId = userId, loading = true, error = null) }
         viewModelScope.launch {
-            val api = ActiveConnection.api(store, http)
-            if (api == null) {
-                _state.update { it.copy(loading = false, error = "还没有可用的连接") }
-                return@launch
-            }
-            val result = runCatching { api.conversationDetail(cid, userId) }
-            val detail = result.getOrNull()
-            if (detail == null) {
-                _state.update {
-                    it.copy(loading = false, error = result.exceptionOrNull()?.message ?: "读取失败")
-                }
-                return@launch
-            }
-            apply(detail)
+            val loaded = apiCall { requireApi().conversationDetail(cid, userId) }
+            loaded.fold(
+                onSuccess = { detail -> apply(detail) },
+                onFailure = { failure ->
+                    _state.update { it.copy(loading = false, error = failure.displayMessage("读取失败")) }
+                },
+            )
         }
     }
 
@@ -98,18 +94,13 @@ class ConversationDetailViewModel @Inject constructor(
         val value = title.trim()
         if (current.busy || value.isBlank()) return
         _state.update { it.copy(busy = true, error = null) }
-        viewModelScope.launch {
-            val api = ActiveConnection.api(store, http)
-            if (api == null) {
-                _state.update { it.copy(busy = false, error = "还没有可用的连接") }
-                return@launch
-            }
-            try {
-                api.renameConversation(current.cid, current.userId, value)
-                _state.update { it.copy(busy = false, title = value, message = "已重命名") }
-            } catch (e: Exception) {
-                _state.update { it.copy(busy = false, error = e.message ?: "重命名失败") }
-            }
+        viewModelScope.launchApi(
+            onError = { failure ->
+                _state.update { it.copy(busy = false, error = failure.displayMessage("重命名失败")) }
+            },
+        ) {
+            requireApi().renameConversation(current.cid, current.userId, value)
+            _state.update { it.copy(busy = false, title = value, message = "已重命名") }
         }
     }
 
@@ -168,18 +159,13 @@ class ConversationDetailViewModel @Inject constructor(
     fun delete(onDeleted: () -> Unit) {        val current = _state.value
         if (current.busy) return
         _state.update { it.copy(busy = true, error = null) }
-        viewModelScope.launch {
-            val api = ActiveConnection.api(store, http)
-            if (api == null) {
-                _state.update { it.copy(busy = false, error = "还没有可用的连接") }
-                return@launch
-            }
-            try {
-                api.deleteConversation(current.cid, current.userId)
-                onDeleted()
-            } catch (e: Exception) {
-                _state.update { it.copy(busy = false, error = e.message ?: "删除失败") }
-            }
+        viewModelScope.launchApi(
+            onError = { failure ->
+                _state.update { it.copy(busy = false, error = failure.displayMessage("删除失败")) }
+            },
+        ) {
+            requireApi().deleteConversation(current.cid, current.userId)
+            onDeleted()
         }
     }
 

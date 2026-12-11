@@ -1,11 +1,12 @@
 package app.lingyun.astrbot.remote.ui.mcp
 
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.lingyun.astrbot.remote.core.api.JsonTree
-import app.lingyun.astrbot.remote.core.conn.ActiveConnection
-import app.lingyun.astrbot.remote.core.net.AstrException
 import app.lingyun.astrbot.remote.core.profile.ProfileStore
+import app.lingyun.astrbot.remote.ui.common.ConnectionAwareViewModel
+import app.lingyun.astrbot.remote.ui.common.apiCall
+import app.lingyun.astrbot.remote.ui.common.displayMessage
+import app.lingyun.astrbot.remote.ui.common.launchApi
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -23,9 +24,9 @@ import javax.inject.Inject
 
 @HiltViewModel
 class McpViewModel @Inject constructor(
-    private val store: ProfileStore,
-    private val http: OkHttpClient,
-) : ViewModel() {
+    store: ProfileStore,
+    http: OkHttpClient,
+) : ConnectionAwareViewModel(store, http) {
 
     data class McpRow(
         val name: String,
@@ -64,16 +65,9 @@ class McpViewModel @Inject constructor(
 
     fun refresh() {
         viewModelScope.launch {
-            val api = ActiveConnection.api(store, http) ?: run {
-                _state.update { it.copy(loading = false, error = "还没有可用的连接") }
-                return@launch
-            }
-            val result = runCatching { api.mcpServersRaw() }
-            val raw = result.getOrNull()
-            if (raw == null) {
-                _state.update {
-                    it.copy(loading = false, error = result.exceptionOrNull()?.message ?: "读取失败")
-                }
+            val loaded = apiCall { requireApi().mcpServersRaw() }
+            val raw = loaded.getOrElse { failure ->
+                _state.update { it.copy(loading = false, error = failure.displayMessage("读取失败")) }
                 return@launch
             }
 
@@ -126,20 +120,21 @@ class McpViewModel @Inject constructor(
         _state.update { current ->
             current.copy(rows = current.rows.map { if (it.name == row.name) it.copy(enabled = enabled) else it })
         }
-        viewModelScope.launch {
-            try {
-                val api = ActiveConnection.api(store, http) ?: return@launch
-                api.setMcpEnabled(row.name, enabled)
-                refresh()
-            } catch (e: Exception) {
+        viewModelScope.launchApi(
+            onError = { failure ->
                 _state.update { current ->
                     current.copy(
                         rows = current.rows.map {
                             if (it.name == row.name) it.copy(enabled = row.enabled) else it
                         },
-                        error = e.message ?: "切换失败",
+                        error = failure.displayMessage("切换失败"),
                     )
                 }
+            },
+        ) {
+            try {
+                requireApi().setMcpEnabled(row.name, enabled)
+                refresh()
             } finally {
                 toggling.update { it - row.name }
             }
@@ -197,26 +192,22 @@ class McpViewModel @Inject constructor(
         }
 
         _state.update { it.copy(editor = editor.copy(busy = true, error = null)) }
-        viewModelScope.launch {
-            val api = ActiveConnection.api(store, http)
-            if (api == null) {
-                _state.update { it.copy(editor = editor.copy(busy = false, error = "还没有可用的连接")) }
-                return@launch
+        viewModelScope.launchApi(
+            onError = { failure ->
+                _state.update { it.copy(editor = it.editor.copy(busy = false, error = failure.displayMessage("保存失败"))) }
+            },
+        ) {
+            val api = requireApi()
+            val original = editor.originalName
+            if (original == null) {
+                api.createMcpServer(name, fields, editor.enabled)
+            } else {
+                api.updateMcpServer(original, name, fields, editor.enabled)
             }
-            try {
-                val original = editor.originalName
-                if (original == null) {
-                    api.createMcpServer(name, fields, editor.enabled)
-                } else {
-                    api.updateMcpServer(original, name, fields, editor.enabled)
-                }
-                _state.update {
-                    it.copy(editor = EditorState(), message = "已保存 $name")
-                }
-                refresh()
-            } catch (e: AstrException) {
-                _state.update { it.copy(editor = it.editor.copy(busy = false, error = e.message ?: "保存失败")) }
+            _state.update {
+                it.copy(editor = EditorState(), message = "已保存 $name")
             }
+            refresh()
         }
     }
 
@@ -228,20 +219,15 @@ class McpViewModel @Inject constructor(
             return
         }
         _state.update { it.copy(editor = editor.copy(busy = true, error = null, notice = null)) }
-        viewModelScope.launch {
-            val api = ActiveConnection.api(store, http)
-            if (api == null) {
-                _state.update { it.copy(editor = editor.copy(busy = false, error = "还没有可用的连接")) }
-                return@launch
-            }
-            try {
-                val data = api.testMcpServer(name)
-                val count = (data as? JsonArray)?.size ?: 0
-                _state.update {
-                    it.copy(editor = it.editor.copy(busy = false, notice = "连接可用 · $count 个工具"))
-                }
-            } catch (e: AstrException) {
-                _state.update { it.copy(editor = it.editor.copy(busy = false, error = e.message ?: "测试失败")) }
+        viewModelScope.launchApi(
+            onError = { failure ->
+                _state.update { it.copy(editor = it.editor.copy(busy = false, error = failure.displayMessage("测试失败"))) }
+            },
+        ) {
+            val data = requireApi().testMcpServer(name)
+            val count = (data as? JsonArray)?.size ?: 0
+            _state.update {
+                it.copy(editor = it.editor.copy(busy = false, notice = "连接可用 · $count 个工具"))
             }
         }
     }
@@ -252,15 +238,14 @@ class McpViewModel @Inject constructor(
 
     fun delete(name: String) {
         _state.update { it.copy(confirmDelete = null) }
-        viewModelScope.launch {
-            val api = ActiveConnection.api(store, http) ?: return@launch
-            try {
-                api.deleteMcpServer(name)
-                _state.update { it.copy(message = "已删除 $name", editor = EditorState()) }
-                refresh()
-            } catch (e: AstrException) {
-                _state.update { it.copy(error = e.message ?: "删除失败") }
-            }
+        viewModelScope.launchApi(
+            onError = { failure ->
+                _state.update { it.copy(error = failure.displayMessage("删除失败")) }
+            },
+        ) {
+            requireApi().deleteMcpServer(name)
+            _state.update { it.copy(message = "已删除 $name", editor = EditorState()) }
+            refresh()
         }
     }
 

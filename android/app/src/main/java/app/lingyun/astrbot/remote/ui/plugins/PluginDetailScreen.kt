@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -24,6 +23,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.lingyun.astrbot.remote.ui.common.RetryRow
+import app.lingyun.astrbot.remote.ui.theme.AstrDivider
 
 @Composable
 fun PluginDetailScreen(
@@ -68,7 +69,10 @@ fun PluginDetailScreen(
 
         when {
             state.loading -> Text("读取中…", color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
-            plugin == null -> Text(state.error ?: "找不到这个插件", color = colors.error)
+            plugin == null -> RetryRow(
+                message = state.error ?: "找不到这个插件",
+                onRetry = { viewModel.load(pluginId) },
+            )
             else -> {
                 plugin.desc?.takeIf { it.isNotBlank() }?.let { desc ->
                     Text(desc, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
@@ -94,7 +98,7 @@ fun PluginDetailScreen(
                 }
 
                 Spacer(Modifier.height(18.dp))
-                HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.45f))
+                AstrDivider()
                 Spacer(Modifier.height(12.dp))
 
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -30,6 +29,9 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.lingyun.astrbot.remote.core.api.NeoSkillItem
+import app.lingyun.astrbot.remote.ui.common.RetryRow
+import app.lingyun.astrbot.remote.ui.theme.AstrDivider
+import app.lingyun.astrbot.remote.ui.theme.AstrLine
 
 /**
  * Neo 技能：只在服务端 runtime=sandbox 且 driver=shipyard_neo 时从 Skills 页进来。
@@ -83,7 +85,7 @@ fun NeoSkillsScreen(
                 color = colors.onSurfaceVariant,
             )
             Spacer(Modifier.height(16.dp))
-            HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.45f))
+            AstrDivider()
         }
 
         state.message?.let { message ->
@@ -95,7 +97,7 @@ fun NeoSkillsScreen(
         state.error?.let { error ->
             item {
                 Spacer(Modifier.height(10.dp))
-                Text(error, fontSize = 12.sp, color = colors.error)
+                RetryRow(message = error, onRetry = { viewModel.refresh() })
             }
         }
 
@@ -116,7 +118,7 @@ fun NeoSkillsScreen(
                     onPromote = { stage -> viewModel.promote(item, stage) },
                     onDelete = { pendingDelete = "候选" to item },
                 )
-                HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.35f))
+                AstrDivider(AstrLine.FAINT)
             }
         }
 
@@ -136,7 +138,7 @@ fun NeoSkillsScreen(
                     onRollback = { viewModel.rollback(item) },
                     onDelete = { pendingDelete = "发布" to item },
                 )
-                HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.35f))
+                AstrDivider(AstrLine.FAINT)
             }
         }
     }

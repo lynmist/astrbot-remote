@@ -1,11 +1,13 @@
 package app.lingyun.astrbot.remote.ui.knowledge
 
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.lingyun.astrbot.remote.core.api.KnowledgeBase
 import app.lingyun.astrbot.remote.core.api.ProviderSummary
-import app.lingyun.astrbot.remote.core.conn.ActiveConnection
 import app.lingyun.astrbot.remote.core.profile.ProfileStore
+import app.lingyun.astrbot.remote.ui.common.ConnectionAwareViewModel
+import app.lingyun.astrbot.remote.ui.common.apiCall
+import app.lingyun.astrbot.remote.ui.common.displayMessage
+import app.lingyun.astrbot.remote.ui.common.launchApi
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -20,9 +22,9 @@ import javax.inject.Inject
  */
 @HiltViewModel
 class KnowledgeViewModel @Inject constructor(
-    private val store: ProfileStore,
-    private val http: OkHttpClient,
-) : ViewModel() {
+    store: ProfileStore,
+    http: OkHttpClient,
+) : ConnectionAwareViewModel(store, http) {
 
     data class UiState(
         val rows: List<KnowledgeBase> = emptyList(),
@@ -44,21 +46,16 @@ class KnowledgeViewModel @Inject constructor(
 
     fun refresh() {
         viewModelScope.launch {
-            val api = ActiveConnection.api(store, http)
-            if (api == null) {
-                _state.update { it.copy(loading = false, error = "还没有可用的连接") }
+            val api = apiCall { requireApi() }.getOrElse { failure ->
+                _state.update { it.copy(loading = false, error = failure.displayMessage("读取知识库失败")) }
                 return@launch
             }
             _state.update { it.copy(loading = true, error = null) }
-            val result = runCatching { api.knowledgeBases() }
-            val payload = result.getOrNull()
-            if (payload == null) {
-                _state.update {
-                    it.copy(loading = false, error = result.exceptionOrNull()?.message ?: "读取知识库失败")
-                }
+            val payload = apiCall { api.knowledgeBases() }.getOrElse { failure ->
+                _state.update { it.copy(loading = false, error = failure.displayMessage("读取知识库失败")) }
                 return@launch
             }
-            val providers = runCatching { api.providers() }.getOrDefault(emptyList())
+            val providers = apiCall { api.providers() }.getOrDefault(emptyList())
                 .filter { provider ->
                     val type = (provider.providerType ?: provider.type).lowercase()
                     type.contains("embedding")
@@ -109,49 +106,39 @@ class KnowledgeViewModel @Inject constructor(
             return
         }
         _state.update { it.copy(createBusy = true, error = null) }
-        viewModelScope.launch {
-            val api = ActiveConnection.api(store, http)
-            if (api == null) {
-                _state.update { it.copy(createBusy = false, error = "还没有可用的连接") }
-                return@launch
+        viewModelScope.launchApi(
+            onError = { failure ->
+                _state.update { it.copy(createBusy = false, error = failure.displayMessage("创建失败")) }
+            },
+        ) {
+            requireApi().createKnowledgeBase(
+                name = name,
+                embeddingProviderId = embedding,
+                description = current.description.trim().takeIf { it.isNotEmpty() },
+                emoji = current.emoji.trim().takeIf { it.isNotEmpty() },
+            )
+            _state.update {
+                it.copy(creating = false, createBusy = false, message = "已创建 $name")
             }
-            try {
-                api.createKnowledgeBase(
-                    name = name,
-                    embeddingProviderId = embedding,
-                    description = current.description.trim().takeIf { it.isNotEmpty() },
-                    emoji = current.emoji.trim().takeIf { it.isNotEmpty() },
-                )
-                _state.update {
-                    it.copy(creating = false, createBusy = false, message = "已创建 $name")
-                }
-                refresh()
-            } catch (e: Exception) {
-                _state.update { it.copy(createBusy = false, error = e.message ?: "创建失败") }
-            }
+            refresh()
         }
     }
 
     fun delete(kb: KnowledgeBase) {
         if (_state.value.busy != null) return
         _state.update { it.copy(busy = kb.id, error = null) }
-        viewModelScope.launch {
-            val api = ActiveConnection.api(store, http)
-            if (api == null) {
-                _state.update { it.copy(busy = null, error = "还没有可用的连接") }
-                return@launch
-            }
-            try {
-                api.deleteKnowledgeBase(kb.id)
-                _state.update {
-                    it.copy(
-                        busy = null,
-                        message = "已删除 ${kb.title}",
-                        rows = it.rows.filterNot { row -> row.id == kb.id },
-                    )
-                }
-            } catch (e: Exception) {
-                _state.update { it.copy(busy = null, error = e.message ?: "删除失败") }
+        viewModelScope.launchApi(
+            onError = { failure ->
+                _state.update { it.copy(busy = null, error = failure.displayMessage("删除失败")) }
+            },
+        ) {
+            requireApi().deleteKnowledgeBase(kb.id)
+            _state.update {
+                it.copy(
+                    busy = null,
+                    message = "已删除 ${kb.title}",
+                    rows = it.rows.filterNot { row -> row.id == kb.id },
+                )
             }
         }
     }

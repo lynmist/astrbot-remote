@@ -2,7 +2,6 @@ package app.lingyun.astrbot.remote.ui.chat
 
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.lingyun.astrbot.remote.core.api.AstrApi
 import app.lingyun.astrbot.remote.core.api.ChatConfig
@@ -17,7 +16,13 @@ import app.lingyun.astrbot.remote.core.net.FileUploader
 import app.lingyun.astrbot.remote.core.net.PinnedTls
 import app.lingyun.astrbot.remote.core.net.SseClient
 import app.lingyun.astrbot.remote.core.profile.ProfileStore
+import app.lingyun.astrbot.remote.ui.common.ConnectionAwareViewModel
+import app.lingyun.astrbot.remote.ui.common.NO_CONNECTION
+import app.lingyun.astrbot.remote.ui.common.apiCall
+import app.lingyun.astrbot.remote.ui.common.displayMessage
+import app.lingyun.astrbot.remote.ui.common.launchApi
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -39,9 +44,9 @@ internal const val CHAT_DEFAULT_CONFIG_ID = "default"
 
 @HiltViewModel
 class ChatViewModel @Inject constructor(
-    private val store: ProfileStore,
-    private val http: OkHttpClient,
-) : ViewModel() {
+    store: ProfileStore,
+    http: OkHttpClient,
+) : ConnectionAwareViewModel(store, http) {
 
     /** Compose 需要它稳定，流式刷新时才不会把已有消息整列重绘。 */
     @Immutable
@@ -143,18 +148,15 @@ class ChatViewModel @Inject constructor(
                 return@launch
             }
 
-            val api = ActiveConnection.api(store, http)
+            // 地址非法时 profile 还在、api 为 null：这里要保留「连接地址无效」这句更具体的原因。
+            val api = apiOrNull()
             if (api == null) {
                 _state.update { it.copy(loading = false, error = "连接地址无效") }
                 return@launch
             }
 
-            val sessionsResult = runCatching { api.chatSessions() }
-            val page = sessionsResult.getOrNull()
-            if (page == null) {
-                _state.update {
-                    it.copy(loading = false, error = sessionsResult.exceptionOrNull()?.message ?: "读取会话失败")
-                }
+            val page = apiCall { api.chatSessions() }.getOrElse { failure ->
+                _state.update { it.copy(loading = false, error = failure.displayMessage("读取会话失败")) }
                 return@launch
             }
 
@@ -163,7 +165,7 @@ class ChatViewModel @Inject constructor(
                 ?: page.sessions.firstOrNull()
 
             // 配置档读不到不影响聊天，退化成「默认」即可。
-            val configs = runCatching { api.chatConfigs() }.getOrDefault(emptyList())
+            val configs = apiCall { api.chatConfigs() }.getOrDefault(emptyList())
 
             _state.update {
                 it.copy(
@@ -192,19 +194,18 @@ class ChatViewModel @Inject constructor(
                 configId = null,
             )
         }
-        viewModelScope.launch {
-            val api = ActiveConnection.api(store, http) ?: return@launch
-            loadHistory(api, session)
+        viewModelScope.launchApi(
+            onError = { failure ->
+                _state.update { it.copy(loading = false, error = failure.displayMessage("读取消息失败")) }
+            },
+        ) {
+            loadHistory(requireApi(), session)
         }
     }
 
     private suspend fun loadHistory(api: AstrApi, session: ChatSession) {
-        val result = runCatching { api.chatSession(session.id) }
-        val detail = result.getOrNull()
-        if (detail == null) {
-            _state.update {
-                it.copy(loading = false, error = result.exceptionOrNull()?.message ?: "读取消息失败")
-            }
+        val detail = apiCall { api.chatSession(session.id) }.getOrElse { failure ->
+            _state.update { it.copy(loading = false, error = failure.displayMessage("读取消息失败")) }
             return
         }
         // 历史最多 200 条，解析放后台，别在主线程做 JsonTree 遍历。
@@ -233,20 +234,25 @@ class ChatViewModel @Inject constructor(
     fun attach(bytes: ByteArray, name: String, mime: String?) {
         if (_state.value.uploading) return
         _state.update { it.copy(uploading = true, error = null) }
-        viewModelScope.launch {
-            try {
-                val profile = ActiveConnection.profile(store) ?: return@launch
-                val base = AstrBaseUrl.parse(profile.baseUrl)
-                val id = FileUploader(PinnedTls.client(http, profile.certFingerprint))
-                    .upload(base, ActiveConnection.authHeaders(profile), bytes, name, mime)
-                _state.update {
-                    it.copy(
-                        uploading = false,
-                        attachment = Attachment(id = id, name = name, image = mime?.startsWith("image") == true),
-                    )
-                }
-            } catch (e: Exception) {
-                _state.update { it.copy(uploading = false, error = e.message ?: "上传失败") }
+        viewModelScope.launchApi(
+            onError = { failure ->
+                _state.update { it.copy(uploading = false, error = failure.displayMessage("上传失败")) }
+            },
+        ) {
+            // 上传要用 baseUrl / certFingerprint / authHeaders 这些 AstrSession 字段，基类只给 api，保留 profile 查询。
+            val profile = ActiveConnection.profile(store)
+            if (profile == null) {
+                _state.update { it.copy(uploading = false, error = NO_CONNECTION) }
+                return@launchApi
+            }
+            val base = AstrBaseUrl.parse(profile.baseUrl)
+            val id = FileUploader(PinnedTls.client(http, profile.certFingerprint))
+                .upload(base, ActiveConnection.authHeaders(profile), bytes, name, mime)
+            _state.update {
+                it.copy(
+                    uploading = false,
+                    attachment = Attachment(id = id, name = name, image = mime?.startsWith("image") == true),
+                )
             }
         }
     }
@@ -273,9 +279,22 @@ class ChatViewModel @Inject constructor(
         }
 
         viewModelScope.launch {
-            val profile = ActiveConnection.profile(store) ?: return@launch
-            val base = runCatching { AstrBaseUrl.parse(profile.baseUrl) }.getOrNull() ?: return@launch
-            val url = base.resolve("api/v1/chat")?.toString() ?: return@launch
+            // 连接/地址问题不能把 sending 卡在 true：聊天页的输入框会一直禁用。
+            val profile = ActiveConnection.profile(store)
+            if (profile == null) {
+                _state.update { it.copy(sending = false, error = NO_CONNECTION) }
+                return@launch
+            }
+            val base = runCatching { AstrBaseUrl.parse(profile.baseUrl) }.getOrNull()
+            if (base == null) {
+                _state.update { it.copy(sending = false, error = "连接地址无效") }
+                return@launch
+            }
+            val url = base.resolve("api/v1/chat")?.toString()
+            if (url == null) {
+                _state.update { it.copy(sending = false, error = "连接地址无效") }
+                return@launch
+            }
             val quoted = current.quote
             val attached = current.attachment
             val body = AstrClient.json.encodeToString(
@@ -406,12 +425,14 @@ class ChatViewModel @Inject constructor(
                         }
                     }
                 }
+            } catch (cancel: CancellationException) {
+                throw cancel
             } catch (e: Exception) {
                 val id = runId
                 if (id == null) {
                     _state.update { it.copy(error = e.message ?: "发送失败") }
                 } else {
-                    runCatching {
+                    apiCall {
                         sse.get(base.resolve("api/v1/chat/runs/$id/stream")?.toString() ?: "", headers)
                             .collect { payload ->
                                 val frame = runCatching {
@@ -459,41 +480,43 @@ class ChatViewModel @Inject constructor(
 
     fun stop() {
         val session = _state.value.activeSession ?: return
-        viewModelScope.launch {
-            val api = ActiveConnection.api(store, http) ?: return@launch
-            runCatching { api.stopChatSession(session.id) }
-                .onFailure { error ->
-                    _state.update { it.copy(error = error.message ?: "停止失败") }
-                }
+        viewModelScope.launchApi(
+            onError = { failure ->
+                _state.update { it.copy(error = failure.displayMessage("停止失败")) }
+            },
+        ) {
+            requireApi().stopChatSession(session.id)
         }
     }
 
     fun rename(session: ChatSession, name: String) {
         val value = name.trim()
         if (value.isBlank()) return
-        viewModelScope.launch {
-            val api = ActiveConnection.api(store, http) ?: return@launch
-            runCatching { api.renameChatSession(session.id, value) }
-                .onSuccess { refresh() }
-                .onFailure { error -> _state.update { it.copy(error = error.message ?: "重命名失败") } }
+        viewModelScope.launchApi(
+            onError = { failure ->
+                _state.update { it.copy(error = failure.displayMessage("重命名失败")) }
+            },
+        ) {
+            requireApi().renameChatSession(session.id, value)
+            refresh()
         }
     }
 
     fun delete(session: ChatSession) {
-        viewModelScope.launch {
-            val api = ActiveConnection.api(store, http) ?: return@launch
-            runCatching { api.deleteChatSession(session.id) }
-                .onSuccess {
-                    _state.update {
-                        it.copy(
-                            sessions = it.sessions.filterNot { s -> s.id == session.id },
-                            activeSession = null,
-                            messages = emptyList(),
-                        )
-                    }
-                    refresh()
-                }
-                .onFailure { error -> _state.update { it.copy(error = error.message ?: "删除失败") } }
+        viewModelScope.launchApi(
+            onError = { failure ->
+                _state.update { it.copy(error = failure.displayMessage("删除失败")) }
+            },
+        ) {
+            requireApi().deleteChatSession(session.id)
+            _state.update {
+                it.copy(
+                    sessions = it.sessions.filterNot { s -> s.id == session.id },
+                    activeSession = null,
+                    messages = emptyList(),
+                )
+            }
+            refresh()
         }
     }
 

@@ -1,7 +1,6 @@
 package app.lingyun.astrbot.remote.ui.backups
 
 import android.content.Context
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.lingyun.astrbot.remote.core.api.AstrApi
 import app.lingyun.astrbot.remote.core.api.BackupItem
@@ -13,6 +12,10 @@ import app.lingyun.astrbot.remote.core.net.BackupDownloader
 import app.lingyun.astrbot.remote.core.net.FileUploader
 import app.lingyun.astrbot.remote.core.net.PinnedTls
 import app.lingyun.astrbot.remote.core.profile.ProfileStore
+import app.lingyun.astrbot.remote.ui.common.ConnectionAwareViewModel
+import app.lingyun.astrbot.remote.ui.common.apiCall
+import app.lingyun.astrbot.remote.ui.common.displayMessage
+import app.lingyun.astrbot.remote.ui.common.launchApi
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.delay
@@ -31,10 +34,10 @@ import javax.inject.Inject
  */
 @HiltViewModel
 class BackupsViewModel @Inject constructor(
-    private val store: ProfileStore,
-    private val http: OkHttpClient,
+    store: ProfileStore,
+    http: OkHttpClient,
     @ApplicationContext private val context: Context,
-) : ViewModel() {
+) : ConnectionAwareViewModel(store, http) {
 
     data class UiState(
         val rows: List<BackupItem> = emptyList(),
@@ -57,21 +60,12 @@ class BackupsViewModel @Inject constructor(
     fun refresh() {
         viewModelScope.launch {
             _state.update { it.copy(loading = true, error = null) }
-            val api = ActiveConnection.api(store, http)
-            if (api == null) {
-                _state.update { it.copy(loading = false, error = "还没有可用的连接") }
-                return@launch
-            }
-            val result = runCatching { api.backups() }
-            val page = result.getOrNull()
-            if (page == null) {
-                _state.update {
-                    it.copy(loading = false, error = result.exceptionOrNull()?.message ?: "读取备份失败")
-                }
-                return@launch
-            }
-            _state.update {
-                it.copy(rows = page.items, total = page.total, loading = false, error = null)
+            val loaded = apiCall { requireApi().backups() }
+            _state.update { current ->
+                loaded.fold(
+                    onSuccess = { page -> current.copy(rows = page.items, total = page.total, loading = false, error = null) },
+                    onFailure = { failure -> current.copy(loading = false, error = failure.displayMessage("读取备份失败")) },
+                )
             }
         }
     }
@@ -79,30 +73,29 @@ class BackupsViewModel @Inject constructor(
     fun create() {
         if (_state.value.busy != null) return
         _state.update { it.copy(busy = "create", message = null) }
-        viewModelScope.launch {
-            val api = ActiveConnection.api(store, http) ?: return@launch
-            try {
-                val taskId = api.createBackup()
-                _state.update { it.copy(message = "已提交导出任务") }
-                followTask(api, taskId)
-            } catch (e: Exception) {
-                _state.update { it.copy(busy = null, error = e.message ?: "创建备份失败") }
-            }
+        viewModelScope.launchApi(
+            onError = { failure ->
+                _state.update { it.copy(busy = null, error = failure.displayMessage("创建备份失败")) }
+            },
+        ) {
+            val api = requireApi()
+            val taskId = api.createBackup()
+            _state.update { it.copy(message = "已提交导出任务") }
+            followTask(api, taskId)
         }
     }
 
     fun check(item: BackupItem) {
         if (_state.value.busy != null) return
         _state.update { it.copy(busy = item.filename, error = null) }
-        viewModelScope.launch {
-            val api = ActiveConnection.api(store, http) ?: return@launch
-            try {
-                val precheck = api.checkBackup(item.filename)
-                _state.update {
-                    it.copy(busy = null, precheck = precheck, precheckFile = item.filename)
-                }
-            } catch (e: Exception) {
-                _state.update { it.copy(busy = null, error = e.message ?: "预检查失败") }
+        viewModelScope.launchApi(
+            onError = { failure ->
+                _state.update { it.copy(busy = null, error = failure.displayMessage("预检查失败")) }
+            },
+        ) {
+            val precheck = requireApi().checkBackup(item.filename)
+            _state.update {
+                it.copy(busy = null, precheck = precheck, precheckFile = item.filename)
             }
         }
     }
@@ -113,15 +106,15 @@ class BackupsViewModel @Inject constructor(
         val filename = _state.value.precheckFile ?: return
         if (_state.value.busy != null) return
         _state.update { it.copy(busy = "import", precheck = null, precheckFile = null, error = null) }
-        viewModelScope.launch {
-            val api = ActiveConnection.api(store, http) ?: return@launch
-            try {
-                val taskId = api.importBackup(filename)
-                _state.update { it.copy(message = "已提交导入任务") }
-                followTask(api, taskId)
-            } catch (e: Exception) {
-                _state.update { it.copy(busy = null, error = e.message ?: "导入失败") }
-            }
+        viewModelScope.launchApi(
+            onError = { failure ->
+                _state.update { it.copy(busy = null, error = failure.displayMessage("导入失败")) }
+            },
+        ) {
+            val api = requireApi()
+            val taskId = api.importBackup(filename)
+            _state.update { it.copy(message = "已提交导入任务") }
+            followTask(api, taskId)
         }
     }
 
@@ -131,32 +124,30 @@ class BackupsViewModel @Inject constructor(
             _state.update { it.copy(error = "新文件名不能为空") }
             return
         }
-        viewModelScope.launch {
-            val api = ActiveConnection.api(store, http) ?: return@launch
-            try {
-                api.renameBackup(item.filename, value)
-                _state.update { it.copy(message = "已重命名为 $value") }
-                refresh()
-            } catch (e: Exception) {
-                _state.update { it.copy(error = e.message ?: "重命名失败") }
-            }
+        viewModelScope.launchApi(
+            onError = { failure ->
+                _state.update { it.copy(error = failure.displayMessage("重命名失败")) }
+            },
+        ) {
+            requireApi().renameBackup(item.filename, value)
+            _state.update { it.copy(message = "已重命名为 $value") }
+            refresh()
         }
     }
 
     fun delete(item: BackupItem) {
-        viewModelScope.launch {
-            val api = ActiveConnection.api(store, http) ?: return@launch
-            try {
-                api.deleteBackup(item.filename)
-                _state.update {
-                    it.copy(
-                        message = "已删除 ${item.filename}",
-                        rows = it.rows.filterNot { row -> row.filename == item.filename },
-                        total = (it.total - 1).coerceAtLeast(0),
-                    )
-                }
-            } catch (e: Exception) {
-                _state.update { it.copy(error = e.message ?: "删除失败") }
+        viewModelScope.launchApi(
+            onError = { failure ->
+                _state.update { it.copy(error = failure.displayMessage("删除失败")) }
+            },
+        ) {
+            requireApi().deleteBackup(item.filename)
+            _state.update {
+                it.copy(
+                    message = "已删除 ${item.filename}",
+                    rows = it.rows.filterNot { row -> row.filename == item.filename },
+                    total = (it.total - 1).coerceAtLeast(0),
+                )
             }
         }
     }
@@ -225,7 +216,7 @@ class BackupsViewModel @Inject constructor(
     private suspend fun followTask(api: AstrApi, taskId: String) {
         repeat(120) {
             delay(1_500)
-            val task = runCatching { api.backupTask(taskId) }.getOrNull()
+            val task = apiCall { api.backupTask(taskId) }.getOrNull()
             if (task == null) {
                 _state.update { it.copy(busy = null, error = "查询任务进度失败") }
                 return

@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -38,6 +37,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import app.lingyun.astrbot.remote.core.conn.Capability
 import app.lingyun.astrbot.remote.core.conn.ProbeResult
+import app.lingyun.astrbot.remote.ui.theme.AstrDivider
+import app.lingyun.astrbot.remote.ui.theme.AstrLine
 import kotlinx.coroutines.delay
 
 @Composable
@@ -112,7 +113,7 @@ fun ConnectionsScreen(
                 )
             }
             Spacer(Modifier.height(10.dp))
-            HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.45f))
+            AstrDivider()
             Spacer(Modifier.height(22.dp))
         }
 
@@ -261,7 +262,7 @@ private fun ConnectionRow(
                 Text(text = "编辑", fontSize = 11.sp, color = colors.onSurfaceVariant)
             }
         }
-        HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.35f))
+        AstrDivider(AstrLine.FAINT)
     }
 }
 

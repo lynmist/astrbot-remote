@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -27,9 +26,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.FileProvider
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.lingyun.astrbot.remote.ui.common.RetryRow
+import app.lingyun.astrbot.remote.ui.theme.AstrDivider
+import app.lingyun.astrbot.remote.ui.theme.AstrLine
 
 @Composable
 fun ConversationDetailScreen(
@@ -108,13 +111,13 @@ fun ConversationDetailScreen(
                 }
             }
             Spacer(Modifier.height(8.dp))
-            HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.45f))
+            AstrDivider()
         }
 
         state.error?.let { message ->
             item {
                 Spacer(Modifier.height(12.dp))
-                Text(message, color = colors.error, style = MaterialTheme.typography.bodyMedium)
+                RetryRow(message = message, onRetry = { viewModel.load(cid, userId) })
             }
         }
         state.message?.let { message ->
@@ -153,7 +156,7 @@ fun ConversationDetailScreen(
                         color = colors.onBackground,
                     )
                 }
-                HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.25f))
+                AstrDivider(AstrLine.FAINT)
             }
         }
     }
@@ -162,6 +165,7 @@ fun ConversationDetailScreen(
         var title by remember(state.title) { mutableStateOf(state.title) }
         AlertDialog(
             onDismissRequest = { renaming = false },
+            properties = DialogProperties(dismissOnClickOutside = false),
             title = { Text("重命名对话") },
             text = {
                 OutlinedTextField(

@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -28,6 +27,9 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.lingyun.astrbot.remote.core.api.SkillEntry
+import app.lingyun.astrbot.remote.ui.common.RetryRow
+import app.lingyun.astrbot.remote.ui.theme.AstrDivider
+import app.lingyun.astrbot.remote.ui.theme.AstrLine
 
 /** 技能文件树 + 文本编辑器：服务端只给可编辑的文本文件，插件内置技能整体只读。 */
 @Composable
@@ -66,7 +68,7 @@ fun SkillFilesScreen(
                 color = colors.onSurfaceVariant,
             )
             Spacer(Modifier.height(14.dp))
-            HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.45f))
+            AstrDivider()
             Spacer(Modifier.height(10.dp))
         }
 
@@ -120,14 +122,17 @@ fun SkillFilesScreen(
                     Text("读取中…", fontSize = 12.sp, color = colors.onSurfaceVariant)
                 }
                 state.error != null -> item {
-                    Text(state.error ?: "", fontSize = 12.sp, color = colors.error)
+                    RetryRow(
+                        message = state.error ?: "",
+                        onRetry = { viewModel.load(skillName, state.path) },
+                    )
                 }
                 state.entries.isEmpty() -> item {
                     Text("这个目录是空的。", fontSize = 12.sp, color = colors.onSurfaceVariant)
                 }
                 else -> items(items = state.entries, key = { it.path }) { entry ->
                     EntryRow(entry = entry, onClick = { viewModel.openEntry(entry) })
-                    HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.35f))
+                    AstrDivider(AstrLine.FAINT)
                 }
             }
         }

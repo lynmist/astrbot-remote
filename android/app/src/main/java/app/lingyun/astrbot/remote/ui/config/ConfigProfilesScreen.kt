@@ -15,7 +15,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -31,9 +30,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.lingyun.astrbot.remote.core.api.ChatConfig
+import app.lingyun.astrbot.remote.ui.common.RetryRow
+import app.lingyun.astrbot.remote.ui.theme.AstrDivider
+import app.lingyun.astrbot.remote.ui.theme.AstrLine
 
 @Composable
 fun ConfigProfilesScreen(
@@ -83,7 +86,7 @@ fun ConfigProfilesScreen(
                 color = colors.onSurfaceVariant,
             )
             Spacer(Modifier.height(18.dp))
-            HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.45f))
+            AstrDivider()
         }
 
         state.message?.let { message ->
@@ -95,7 +98,7 @@ fun ConfigProfilesScreen(
         state.error?.let { message ->
             item {
                 Spacer(Modifier.height(10.dp))
-                Text(message, color = colors.error, style = MaterialTheme.typography.bodyMedium)
+                RetryRow(message = message, onRetry = { viewModel.refresh() })
             }
         }
 
@@ -144,7 +147,7 @@ fun ConfigProfilesScreen(
                         }
                     }
                 }
-                HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.35f))
+                AstrDivider(AstrLine.FAINT)
             }
         }
 
@@ -166,7 +169,7 @@ fun ConfigProfilesScreen(
                 fontSize = 9.sp,
                 color = colors.onSurfaceVariant,
             )
-            HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.45f))
+            AstrDivider()
         }
 
         if (state.routes.isEmpty()) {
@@ -206,7 +209,7 @@ fun ConfigProfilesScreen(
                         Text("删除", fontSize = 10.sp, color = colors.error)
                     }
                 }
-                HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.3f))
+                AstrDivider(AstrLine.FAINT)
             }
         }
     }
@@ -214,6 +217,7 @@ fun ConfigProfilesScreen(
     if (state.creating) {
         AlertDialog(
             onDismissRequest = { viewModel.closeCreate() },
+            properties = DialogProperties(dismissOnClickOutside = false),
             title = { Text("新建配置档") },
             text = {
                 Column {
@@ -246,6 +250,7 @@ fun ConfigProfilesScreen(
         var name by remember(profile.id) { mutableStateOf(profile.title) }
         AlertDialog(
             onDismissRequest = { renaming = null },
+            properties = DialogProperties(dismissOnClickOutside = false),
             title = { Text("改配置档名") },
             text = {
                 OutlinedTextField(
@@ -290,6 +295,7 @@ fun ConfigProfilesScreen(
     if (addingRoute) {
         AlertDialog(
             onDismissRequest = { addingRoute = false },
+            properties = DialogProperties(dismissOnClickOutside = false),
             title = { Text("添加路由") },
             text = {
                 Column {

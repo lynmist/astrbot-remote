@@ -1,13 +1,15 @@
 package app.lingyun.astrbot.remote.ui.providers
 
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.lingyun.astrbot.remote.core.api.ProviderConfigs
 import app.lingyun.astrbot.remote.core.api.ProviderSource
 import app.lingyun.astrbot.remote.core.api.ProviderSummary
-import app.lingyun.astrbot.remote.core.conn.ActiveConnection
-import app.lingyun.astrbot.remote.core.net.AstrException
 import app.lingyun.astrbot.remote.core.profile.ProfileStore
+import app.lingyun.astrbot.remote.ui.common.ConnectionAwareViewModel
+import app.lingyun.astrbot.remote.ui.common.apiCall
+import app.lingyun.astrbot.remote.ui.common.displayMessage
+import app.lingyun.astrbot.remote.ui.common.isPermissionDenied
+import app.lingyun.astrbot.remote.ui.common.launchApi
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -23,9 +25,9 @@ import javax.inject.Inject
 
 @HiltViewModel
 class ProvidersViewModel @Inject constructor(
-    private val store: ProfileStore,
-    private val http: OkHttpClient,
-) : ViewModel() {
+    store: ProfileStore,
+    http: OkHttpClient,
+) : ConnectionAwareViewModel(store, http) {
 
     data class SourceRow(
         val source: ProviderSource,
@@ -89,27 +91,23 @@ class ProvidersViewModel @Inject constructor(
 
     fun refresh() {
         viewModelScope.launch {
-            val api = ActiveConnection.api(store, http)
-            if (api == null) {
-                _state.update { it.copy(loading = false, error = "还没有可用的连接") }
+            val api = apiCall { requireApi() }.getOrElse { failure ->
+                _state.update { it.copy(loading = false, error = failure.displayMessage("读取失败")) }
                 return@launch
             }
 
-            val sourcesResult = runCatching { api.providerSources() }
-            val sources = sourcesResult.getOrNull()
-            if (sources == null) {
-                val failure = sourcesResult.exceptionOrNull()
+            val sources = apiCall { api.providerSources() }.getOrElse { failure ->
                 _state.update {
                     it.copy(
                         loading = false,
-                        locked = failure is AstrException.Forbidden || failure is AstrException.Unauthorized,
-                        error = failure?.message ?: "读取失败",
+                        locked = failure.isPermissionDenied(),
+                        error = failure.displayMessage("读取失败"),
                     )
                 }
                 return@launch
             }
 
-            val providers = runCatching { api.providers() }.getOrElse { emptyList() }
+            val providers = apiCall { api.providers() }.getOrElse { emptyList() }
             val rows = sources.map { source ->
                 val mine = providers.filter { it.sourceId == source.id }
                 SourceRow(source = source, count = mine.size, enabledCount = mine.count { it.enable })
@@ -122,10 +120,13 @@ class ProvidersViewModel @Inject constructor(
     fun select(sourceId: String) {
         _detail.update { it.copy(sourceId = sourceId, loading = true) }
         viewModelScope.launch {
-            val api = ActiveConnection.api(store, http) ?: return@launch
-            val source = runCatching { api.providerSources() }.getOrNull()
+            val api = apiCall { requireApi() }.getOrElse { failure ->
+                _detail.update { it.copy(loading = false, message = failure.displayMessage("读取失败")) }
+                return@launch
+            }
+            val source = apiCall { api.providerSources() }.getOrNull()
                 ?.firstOrNull { it.id == sourceId }
-            val providers = runCatching { api.providers() }.getOrNull()
+            val providers = apiCall { api.providers() }.getOrNull()
                 ?.filter { it.sourceId == sourceId }
                 ?: emptyList()
             _detail.update {
@@ -181,16 +182,15 @@ class ProvidersViewModel @Inject constructor(
             put("enable", JsonPrimitive(current.enabledDraft))
         }
 
-        viewModelScope.launch {
+        viewModelScope.launchApi(
+            onError = { failure ->
+                _detail.update { it.copy(busyId = null, message = failure.displayMessage("保存失败")) }
+            },
+        ) {
             _detail.update { it.copy(busyId = "save", message = null) }
-            val api = ActiveConnection.api(store, http) ?: return@launch
-            try {
-                api.updateProviderSource(source.id, merged)
-                _detail.update { it.copy(busyId = null, message = "已保存 ${source.id}") }
-                select(source.id)
-            } catch (e: AstrException) {
-                _detail.update { it.copy(busyId = null, message = e.message ?: "保存失败") }
-            }
+            requireApi().updateProviderSource(source.id, merged)
+            _detail.update { it.copy(busyId = null, message = "已保存 ${source.id}") }
+            select(source.id)
         }
     }
 
@@ -234,34 +234,28 @@ class ProvidersViewModel @Inject constructor(
             )
         }
 
-        viewModelScope.launch {
+        viewModelScope.launchApi(
+            onError = { failure ->
+                _create.update { it.copy(busy = false, error = failure.displayMessage("新建失败")) }
+            },
+        ) {
             _create.update { it.copy(busy = true, error = null) }
-            val api = ActiveConnection.api(store, http)
-            if (api == null) {
-                _create.update { it.copy(busy = false, error = "还没有可用的连接") }
-                return@launch
-            }
-            try {
-                api.createProviderSource(config)
-                _create.update { it.copy(busy = false) }
-                onCreated()
-            } catch (e: AstrException) {
-                _create.update { it.copy(busy = false, error = e.message ?: "新建失败") }
-            }
+            requireApi().createProviderSource(config)
+            _create.update { it.copy(busy = false) }
+            onCreated()
         }
     }
 
     fun deleteSource(source: ProviderSource, onDeleted: () -> Unit) {
-        viewModelScope.launch {
+        viewModelScope.launchApi(
+            onError = { failure ->
+                _detail.update { it.copy(busyId = null, message = failure.displayMessage("删除失败")) }
+            },
+        ) {
             _detail.update { it.copy(busyId = "delete", message = null) }
-            val api = ActiveConnection.api(store, http) ?: return@launch
-            try {
-                api.deleteProviderSource(source.id)
-                _detail.update { it.copy(busyId = null) }
-                onDeleted()
-            } catch (e: AstrException) {
-                _detail.update { it.copy(busyId = null, message = e.message ?: "删除失败") }
-            }
+            requireApi().deleteProviderSource(source.id)
+            _detail.update { it.copy(busyId = null) }
+            onDeleted()
         }
     }
 
@@ -276,21 +270,22 @@ class ProvidersViewModel @Inject constructor(
                 },
             )
         }
-        viewModelScope.launch {
-            try {
-                val api = ActiveConnection.api(store, http) ?: return@launch
-                api.setProviderEnabled(provider.id, enabled)
-                _detail.update { it.copy(message = "${provider.title} 已${if (enabled) "启用" else "停用"}") }
-                refresh()
-            } catch (e: AstrException) {
+        viewModelScope.launchApi(
+            onError = { failure ->
                 _detail.update { current ->
                     current.copy(
                         providers = current.providers.map {
                             if (it.id == provider.id) it.copy(enable = previous) else it
                         },
-                        message = e.message ?: "切换失败",
+                        message = failure.displayMessage("切换失败"),
                     )
                 }
+            },
+        ) {
+            try {
+                requireApi().setProviderEnabled(provider.id, enabled)
+                _detail.update { it.copy(message = "${provider.title} 已${if (enabled) "启用" else "停用"}") }
+                refresh()
             } finally {
                 toggling.update { it - provider.id }
             }
@@ -301,25 +296,20 @@ class ProvidersViewModel @Inject constructor(
     fun deleteProvider(provider: ProviderSummary) {
         if (_detail.value.busyId != null) return
         _detail.update { it.copy(busyId = provider.id, message = null) }
-        viewModelScope.launch {
-            val api = ActiveConnection.api(store, http)
-            if (api == null) {
-                _detail.update { it.copy(busyId = null, message = "还没有可用的连接") }
-                return@launch
+        viewModelScope.launchApi(
+            onError = { failure ->
+                _detail.update { it.copy(busyId = null, message = failure.displayMessage("删除失败")) }
+            },
+        ) {
+            requireApi().deleteProvider(provider.id)
+            _detail.update {
+                it.copy(
+                    busyId = null,
+                    providers = it.providers.filterNot { row -> row.id == provider.id },
+                    message = "已删除 ${provider.title}",
+                )
             }
-            try {
-                api.deleteProvider(provider.id)
-                _detail.update {
-                    it.copy(
-                        busyId = null,
-                        providers = it.providers.filterNot { row -> row.id == provider.id },
-                        message = "已删除 ${provider.title}",
-                    )
-                }
-                refresh()
-            } catch (e: AstrException) {
-                _detail.update { it.copy(busyId = null, message = e.message ?: "删除失败") }
-            }
+            refresh()
         }
     }
 
@@ -338,25 +328,24 @@ class ProvidersViewModel @Inject constructor(
     /** 打开编辑：取的是未合并来源的条目配置，避免把来源的 key / api_base 回写进条目。 */
     fun openEditProvider(provider: ProviderSummary) {
         if (_detail.value.savingProvider) return
-        viewModelScope.launch {
-            val api = ActiveConnection.api(store, http) ?: return@launch
-            try {
-                val config = api.providerConfig(provider.id)
-                val enabled = (config["enable"] as? JsonPrimitive)?.content?.toBooleanStrictOrNull()
-                    ?: provider.enable
-                _detail.update {
-                    it.copy(
-                        providerForm = ProviderForm(
-                            originalId = provider.id,
-                            model = ProviderConfigs.modelOf(config, provider.model ?: provider.title),
-                            enabled = enabled,
-                            base = config,
-                        ),
-                        message = null,
-                    )
-                }
-            } catch (e: AstrException) {
-                _detail.update { it.copy(message = e.message ?: "读取模型配置失败") }
+        viewModelScope.launchApi(
+            onError = { failure ->
+                _detail.update { it.copy(message = failure.displayMessage("读取模型配置失败")) }
+            },
+        ) {
+            val config = requireApi().providerConfig(provider.id)
+            val enabled = (config["enable"] as? JsonPrimitive)?.content?.toBooleanStrictOrNull()
+                ?: provider.enable
+            _detail.update {
+                it.copy(
+                    providerForm = ProviderForm(
+                        originalId = provider.id,
+                        model = ProviderConfigs.modelOf(config, provider.model ?: provider.title),
+                        enabled = enabled,
+                        base = config,
+                    ),
+                    message = null,
+                )
             }
         }
     }
@@ -386,62 +375,58 @@ class ProvidersViewModel @Inject constructor(
         } else {
             ProviderConfigs.withModel(form.base, current.sourceId, model, form.enabled)
         }
-        viewModelScope.launch {
+        viewModelScope.launchApi(
+            onError = { failure ->
+                _detail.update { it.copy(savingProvider = false, message = failure.displayMessage("保存失败")) }
+            },
+        ) {
             _detail.update { it.copy(savingProvider = true, message = null) }
-            val api = ActiveConnection.api(store, http)
-            if (api == null) {
-                _detail.update { it.copy(savingProvider = false, message = "还没有可用的连接") }
-                return@launch
+            val api = requireApi()
+            if (form.originalId == null) {
+                api.createProvider(config)
+            } else {
+                api.updateProvider(form.originalId, config)
             }
-            try {
-                if (form.originalId == null) {
-                    api.createProvider(config)
-                } else {
-                    api.updateProvider(form.originalId, config)
-                }
-                _detail.update {
-                    it.copy(savingProvider = false, providerForm = null, message = "已保存 $model")
-                }
-                select(current.sourceId)
-                refresh()
-            } catch (e: AstrException) {
-                _detail.update { it.copy(savingProvider = false, message = e.message ?: "保存失败") }
+            _detail.update {
+                it.copy(savingProvider = false, providerForm = null, message = "已保存 $model")
             }
+            select(current.sourceId)
+            refresh()
         }
     }
 
     fun test(provider: ProviderSummary) {
-        viewModelScope.launch {
+        viewModelScope.launchApi(
+            onError = { failure ->
+                _detail.update { it.copy(busyId = null, message = failure.displayMessage("测试失败")) }
+            },
+        ) {
             _detail.update { it.copy(busyId = provider.id, message = "正在测试 ${provider.title}…") }
-            val api = ActiveConnection.api(store, http) ?: return@launch
-            val message = try {
-                val result = api.testProvider(provider.id)
-                if (result.available) {
-                    "${provider.title} 可用"
-                } else {
-                    "${provider.title} 不可用：${result.error ?: result.status}"
-                }
-            } catch (e: AstrException) {
-                e.message ?: "测试失败"
+            val result = requireApi().testProvider(provider.id)
+            val message = if (result.available) {
+                "${provider.title} 可用"
+            } else {
+                "${provider.title} 不可用：${result.error ?: result.status}"
             }
             _detail.update { it.copy(busyId = null, message = message) }
         }
     }
 
     fun pullModels(source: ProviderSource) {
-        viewModelScope.launch {
+        viewModelScope.launchApi(
+            onError = { failure ->
+                _detail.update { it.copy(busyId = null, message = failure.displayMessage("拉取失败")) }
+            },
+        ) {
             _detail.update { it.copy(busyId = "models", message = null) }
-            val api = ActiveConnection.api(store, http) ?: return@launch
             try {
-                val models = api.sourceModels(source.id)
+                val models = requireApi().sourceModels(source.id)
                 val message = if (models.isEmpty()) {
                     "这个来源没有返回模型列表"
                 } else {
                     "拉到 ${models.size} 个模型"
                 }
                 _detail.update { it.copy(busyId = null, models = models, message = message) }
-            } catch (e: AstrException) {
-                _detail.update { it.copy(busyId = null, message = e.message ?: "拉取失败") }
             } finally {
                 _detail.update { it.copy(busyId = null) }
             }

@@ -1,15 +1,17 @@
 package app.lingyun.astrbot.remote.ui.plugins
 
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.lingyun.astrbot.remote.core.api.AstrApi
 import app.lingyun.astrbot.remote.core.api.JsonTree
 import app.lingyun.astrbot.remote.core.conn.ActiveConnection
 import app.lingyun.astrbot.remote.core.net.AstrBaseUrl
-import app.lingyun.astrbot.remote.core.net.AstrException
 import app.lingyun.astrbot.remote.core.net.FileUploader
 import app.lingyun.astrbot.remote.core.net.PinnedTls
 import app.lingyun.astrbot.remote.core.profile.ProfileStore
+import app.lingyun.astrbot.remote.ui.common.ConnectionAwareViewModel
+import app.lingyun.astrbot.remote.ui.common.apiCall
+import app.lingyun.astrbot.remote.ui.common.displayMessage
+import app.lingyun.astrbot.remote.ui.common.launchApi
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -24,9 +26,9 @@ import javax.inject.Inject
 
 @HiltViewModel
 class PluginConfigViewModel @Inject constructor(
-    private val store: ProfileStore,
-    private val http: OkHttpClient,
-) : ViewModel() {
+    store: ProfileStore,
+    http: OkHttpClient,
+) : ConnectionAwareViewModel(store, http) {
 
     data class FileDialog(
         val keyPath: List<String>,
@@ -59,16 +61,12 @@ class PluginConfigViewModel @Inject constructor(
 
     fun load(pluginId: String) {
         viewModelScope.launch {
-            val api = ActiveConnection.api(store, http) ?: run {
-                _state.update { it.copy(loading = false, error = "还没有可用的连接") }
+            val api = apiCall { requireApi() }.getOrElse { failure ->
+                _state.update { it.copy(loading = false, error = failure.displayMessage("读取失败")) }
                 return@launch
             }
-            val result = runCatching { api.pluginConfig(pluginId) }
-            val payload = result.getOrNull()
-            if (payload == null) {
-                _state.update {
-                    it.copy(loading = false, error = result.exceptionOrNull()?.message ?: "读取失败")
-                }
+            val payload = apiCall { api.pluginConfig(pluginId) }.getOrElse { failure ->
+                _state.update { it.copy(loading = false, error = failure.displayMessage("读取失败")) }
                 return@launch
             }
 
@@ -95,7 +93,7 @@ class PluginConfigViewModel @Inject constructor(
     private suspend fun attachOptions(fields: List<FieldSpec>, api: AstrApi): List<FieldSpec> {
         val specials = fields.flatMap { it.flatten() }.mapNotNull { it.special }.toSet()
         val providers = if (specials.any { it.startsWith("select_provider") }) {
-            runCatching { api.providers() }.getOrElse { emptyList() }.map { provider ->
+            apiCall { api.providers() }.getOrElse { emptyList() }.map { provider ->
                 PickerOption(
                     value = provider.id,
                     label = provider.title + provider.providerType.orEmpty().let { type ->
@@ -108,14 +106,14 @@ class PluginConfigViewModel @Inject constructor(
             emptyList()
         }
         val umos = if (specials.contains("umo")) {
-            runCatching { api.activeUmos() }.getOrNull()?.let { payload ->
+            apiCall { api.activeUmos() }.getOrNull()?.let { payload ->
                 payload.umos.map { umo -> PickerOption(umo, payload.labelOf(umo)) }
             } ?: emptyList()
         } else {
             emptyList()
         }
         val senders = if (specials.contains("sender_id")) {
-            runCatching { api.sessionSenders() }.getOrElse { emptyList() }
+            apiCall { api.sessionSenders() }.getOrElse { emptyList() }
                 .map { sender -> PickerOption(sender.senderId, sender.title) }
         } else {
             emptyList()
@@ -163,24 +161,22 @@ class PluginConfigViewModel @Inject constructor(
             )
         }
         viewModelScope.launch {
-            val api = ActiveConnection.api(store, http)
-            if (api == null) {
-                _state.update {
-                    it.copy(fileDialog = it.fileDialog?.copy(loading = false, error = "还没有可用的连接"))
-                }
-                return@launch
-            }
-            val result = runCatching {
-                api.pluginConfigFiles(current.pluginId, keyPath.joinToString("."))
-            }
+            val loaded = apiCall { requireApi().pluginConfigFiles(current.pluginId, keyPath.joinToString(".")) }
             _state.update { state ->
                 val dialog = state.fileDialog ?: return@update state
-                state.copy(
-                    fileDialog = dialog.copy(
-                        loading = false,
-                        files = result.getOrElse { emptyList() },
-                        error = result.exceptionOrNull()?.message,
-                    ),
+                loaded.fold(
+                    onSuccess = { files ->
+                        state.copy(fileDialog = dialog.copy(loading = false, files = files, error = null))
+                    },
+                    onFailure = { failure ->
+                        state.copy(
+                            fileDialog = dialog.copy(
+                                loading = false,
+                                files = emptyList(),
+                                error = failure.displayMessage("读取失败"),
+                            ),
+                        )
+                    },
                 )
             }
         }
@@ -206,27 +202,26 @@ class PluginConfigViewModel @Inject constructor(
         val current = _state.value
         val dialog = current.fileDialog ?: return
         if (dialog.uploading) return
-        viewModelScope.launch {
-            val api = ActiveConnection.api(store, http) ?: return@launch
-            try {
-                api.deletePluginConfigFile(current.pluginId, dialog.keyPath.joinToString("."), path)
-                _state.update { state ->
-                    val d = state.fileDialog ?: return@update state
-                    val selected = d.selected - path
-                    state.copy(
-                        fileDialog = d.copy(files = d.files - path, selected = selected),
-                        config = JsonTree.set(
-                            state.config,
-                            d.keyPath,
-                            buildJsonArray { selected.forEach { add(JsonPrimitive(it)) } },
-                        ),
-                        message = "已删除 $path",
-                    )
-                }
-            } catch (e: AstrException) {
+        viewModelScope.launchApi(
+            onError = { failure ->
                 _state.update {
-                    it.copy(fileDialog = it.fileDialog?.copy(error = e.message ?: "删除文件失败"))
+                    it.copy(fileDialog = it.fileDialog?.copy(error = failure.displayMessage("删除文件失败")))
                 }
+            },
+        ) {
+            requireApi().deletePluginConfigFile(current.pluginId, dialog.keyPath.joinToString("."), path)
+            _state.update { state ->
+                val d = state.fileDialog ?: return@update state
+                val selected = d.selected - path
+                state.copy(
+                    fileDialog = d.copy(files = d.files - path, selected = selected),
+                    config = JsonTree.set(
+                        state.config,
+                        d.keyPath,
+                        buildJsonArray { selected.forEach { add(JsonPrimitive(it)) } },
+                    ),
+                    message = "已删除 $path",
+                )
             }
         }
     }
@@ -297,15 +292,14 @@ class PluginConfigViewModel @Inject constructor(
             _state.update { it.copy(error = "服务端没有返回现有配置，保存会把配置清空，已阻止") }
             return
         }
-        viewModelScope.launch {
+        viewModelScope.launchApi(
+            onError = { failure ->
+                _state.update { it.copy(saving = false, error = failure.displayMessage("保存失败")) }
+            },
+        ) {
             _state.update { it.copy(saving = true, error = null, message = null) }
-            val api = ActiveConnection.api(store, http) ?: return@launch
-            try {
-                api.savePluginConfig(current.pluginId, current.config)
-                _state.update { it.copy(saving = false, message = "已保存，插件正在热重载") }
-            } catch (e: AstrException) {
-                _state.update { it.copy(saving = false, error = e.message ?: "保存失败") }
-            }
+            requireApi().savePluginConfig(current.pluginId, current.config)
+            _state.update { it.copy(saving = false, message = "已保存，插件正在热重载") }
         }
     }
 }

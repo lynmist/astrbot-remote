@@ -1,10 +1,12 @@
 package app.lingyun.astrbot.remote.ui.config
 
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.lingyun.astrbot.remote.core.api.ChatConfig
-import app.lingyun.astrbot.remote.core.conn.ActiveConnection
 import app.lingyun.astrbot.remote.core.profile.ProfileStore
+import app.lingyun.astrbot.remote.ui.common.ConnectionAwareViewModel
+import app.lingyun.astrbot.remote.ui.common.apiCall
+import app.lingyun.astrbot.remote.ui.common.displayMessage
+import app.lingyun.astrbot.remote.ui.common.launchApi
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -19,9 +21,9 @@ import javax.inject.Inject
  */
 @HiltViewModel
 class ConfigProfilesViewModel @Inject constructor(
-    private val store: ProfileStore,
-    private val http: OkHttpClient,
-) : ViewModel() {
+    store: ProfileStore,
+    http: OkHttpClient,
+) : ConnectionAwareViewModel(store, http) {
 
     data class UiState(
         val rows: List<ChatConfig> = emptyList(),
@@ -41,20 +43,15 @@ class ConfigProfilesViewModel @Inject constructor(
 
     fun refresh() {
         viewModelScope.launch {
-            val api = ActiveConnection.api(store, http)
-            if (api == null) {
-                _state.update { it.copy(loading = false, error = "还没有可用的连接") }
+            val api = apiCall { requireApi() }.getOrElse { failure ->
+                _state.update { it.copy(loading = false, error = failure.displayMessage("读取失败")) }
                 return@launch
             }
-            val result = runCatching { api.configProfiles() }
-            val rows = result.getOrNull()
-            if (rows == null) {
-                _state.update {
-                    it.copy(loading = false, error = result.exceptionOrNull()?.message ?: "读取失败")
-                }
+            val rows = apiCall { api.configProfiles() }.getOrElse { failure ->
+                _state.update { it.copy(loading = false, error = failure.displayMessage("读取失败")) }
                 return@launch
             }
-            val routes = runCatching { api.configRoutes() }.getOrDefault(emptyMap())
+            val routes = apiCall { api.configRoutes() }.getOrDefault(emptyMap())
             _state.update { it.copy(rows = rows, routes = routes, loading = false, error = null) }
         }
     }
@@ -74,21 +71,16 @@ class ConfigProfilesViewModel @Inject constructor(
             return
         }
         _state.update { it.copy(createBusy = true, error = null) }
-        viewModelScope.launch {
-            val api = ActiveConnection.api(store, http)
-            if (api == null) {
-                _state.update { it.copy(createBusy = false, error = "还没有可用的连接") }
-                return@launch
+        viewModelScope.launchApi(
+            onError = { failure ->
+                _state.update { it.copy(createBusy = false, error = failure.displayMessage("创建失败")) }
+            },
+        ) {
+            requireApi().createConfigProfile(name)
+            _state.update {
+                it.copy(creating = false, createBusy = false, newName = "", message = "已创建 $name")
             }
-            try {
-                api.createConfigProfile(name)
-                _state.update {
-                    it.copy(creating = false, createBusy = false, newName = "", message = "已创建 $name")
-                }
-                refresh()
-            } catch (e: Exception) {
-                _state.update { it.copy(createBusy = false, error = e.message ?: "创建失败") }
-            }
+            refresh()
         }
     }
 
@@ -99,19 +91,14 @@ class ConfigProfilesViewModel @Inject constructor(
             return
         }
         _state.update { it.copy(busyId = profile.id, error = null) }
-        viewModelScope.launch {
-            val api = ActiveConnection.api(store, http)
-            if (api == null) {
-                _state.update { it.copy(busyId = null, error = "还没有可用的连接") }
-                return@launch
-            }
-            try {
-                api.renameConfigProfile(profile.id, value)
-                _state.update { it.copy(busyId = null, message = "已改名 $value") }
-                refresh()
-            } catch (e: Exception) {
-                _state.update { it.copy(busyId = null, error = e.message ?: "改名失败") }
-            }
+        viewModelScope.launchApi(
+            onError = { failure ->
+                _state.update { it.copy(busyId = null, error = failure.displayMessage("改名失败")) }
+            },
+        ) {
+            requireApi().renameConfigProfile(profile.id, value)
+            _state.update { it.copy(busyId = null, message = "已改名 $value") }
+            refresh()
         }
     }
 
@@ -121,23 +108,18 @@ class ConfigProfilesViewModel @Inject constructor(
             return
         }
         _state.update { it.copy(busyId = profile.id, error = null) }
-        viewModelScope.launch {
-            val api = ActiveConnection.api(store, http)
-            if (api == null) {
-                _state.update { it.copy(busyId = null, error = "还没有可用的连接") }
-                return@launch
-            }
-            try {
-                api.deleteConfigProfile(profile.id)
-                _state.update {
-                    it.copy(
-                        busyId = null,
-                        message = "已删除 ${profile.title}",
-                        rows = it.rows.filterNot { row -> row.id == profile.id },
-                    )
-                }
-            } catch (e: Exception) {
-                _state.update { it.copy(busyId = null, error = e.message ?: "删除失败") }
+        viewModelScope.launchApi(
+            onError = { failure ->
+                _state.update { it.copy(busyId = null, error = failure.displayMessage("删除失败")) }
+            },
+        ) {
+            requireApi().deleteConfigProfile(profile.id)
+            _state.update {
+                it.copy(
+                    busyId = null,
+                    message = "已删除 ${profile.title}",
+                    rows = it.rows.filterNot { row -> row.id == profile.id },
+                )
             }
         }
     }
@@ -150,41 +132,31 @@ class ConfigProfilesViewModel @Inject constructor(
             return
         }
         _state.update { it.copy(routeBusy = value, error = null) }
-        viewModelScope.launch {
-            val api = ActiveConnection.api(store, http)
-            if (api == null) {
-                _state.update { it.copy(routeBusy = null, error = "还没有可用的连接") }
-                return@launch
-            }
-            try {
-                api.setConfigRoute(value, configId)
-                _state.update { it.copy(routeBusy = null, message = "已路由 $value → $configId") }
-                refresh()
-            } catch (e: Exception) {
-                _state.update { it.copy(routeBusy = null, error = e.message ?: "设置路由失败") }
-            }
+        viewModelScope.launchApi(
+            onError = { failure ->
+                _state.update { it.copy(routeBusy = null, error = failure.displayMessage("设置路由失败")) }
+            },
+        ) {
+            requireApi().setConfigRoute(value, configId)
+            _state.update { it.copy(routeBusy = null, message = "已路由 $value → $configId") }
+            refresh()
         }
     }
 
     fun deleteRoute(umo: String) {
         _state.update { it.copy(routeBusy = umo, error = null) }
-        viewModelScope.launch {
-            val api = ActiveConnection.api(store, http)
-            if (api == null) {
-                _state.update { it.copy(routeBusy = null, error = "还没有可用的连接") }
-                return@launch
-            }
-            try {
-                api.deleteConfigRoute(umo)
-                _state.update {
-                    it.copy(
-                        routeBusy = null,
-                        message = "已删除路由 $umo",
-                        routes = it.routes - umo,
-                    )
-                }
-            } catch (e: Exception) {
-                _state.update { it.copy(routeBusy = null, error = e.message ?: "删除路由失败") }
+        viewModelScope.launchApi(
+            onError = { failure ->
+                _state.update { it.copy(routeBusy = null, error = failure.displayMessage("删除路由失败")) }
+            },
+        ) {
+            requireApi().deleteConfigRoute(umo)
+            _state.update {
+                it.copy(
+                    routeBusy = null,
+                    message = "已删除路由 $umo",
+                    routes = it.routes - umo,
+                )
             }
         }
     }

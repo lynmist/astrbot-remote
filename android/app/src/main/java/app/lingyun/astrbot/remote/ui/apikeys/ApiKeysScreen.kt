@@ -17,7 +17,6 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -30,9 +29,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.lingyun.astrbot.remote.core.api.ApiKey
+import app.lingyun.astrbot.remote.ui.common.RetryRow
+import app.lingyun.astrbot.remote.ui.theme.AstrDivider
+import app.lingyun.astrbot.remote.ui.theme.AstrLine
 
 private val SCOPE_OPTIONS = listOf(
     "bot",
@@ -90,7 +93,7 @@ fun ApiKeysScreen(viewModel: ApiKeysViewModel = hiltViewModel()) {
                 color = colors.onSurfaceVariant,
             )
             Spacer(Modifier.height(18.dp))
-            HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.45f))
+            AstrDivider()
         }
 
         state.message?.let { message ->
@@ -102,7 +105,7 @@ fun ApiKeysScreen(viewModel: ApiKeysViewModel = hiltViewModel()) {
         state.error?.let { message ->
             item {
                 Spacer(Modifier.height(10.dp))
-                Text(message, color = colors.error, style = MaterialTheme.typography.bodyMedium)
+                RetryRow(message = message, onRetry = { viewModel.refresh() })
             }
         }
 
@@ -134,6 +137,7 @@ fun ApiKeysScreen(viewModel: ApiKeysViewModel = hiltViewModel()) {
     if (form.open) {
         AlertDialog(
             onDismissRequest = { viewModel.closeCreate() },
+            properties = DialogProperties(dismissOnClickOutside = false),
             title = { Text("新建 API Key") },
             text = {
                 Column {
@@ -278,5 +282,5 @@ private fun ApiKeyRow(
             }
         }
     }
-    HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.35f))
+    AstrDivider(AstrLine.FAINT)
 }

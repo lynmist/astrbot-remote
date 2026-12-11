@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -23,6 +22,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.lingyun.astrbot.remote.ui.common.RetryRow
+import app.lingyun.astrbot.remote.ui.theme.AstrDivider
 
 @Composable
 fun SystemConfigScreen(viewModel: SystemConfigViewModel = hiltViewModel()) {
@@ -76,7 +77,7 @@ fun SystemConfigScreen(viewModel: SystemConfigViewModel = hiltViewModel()) {
                 color = colors.onSurfaceVariant,
             )
             Spacer(Modifier.height(18.dp))
-            HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.45f))
+            AstrDivider()
         }
 
         state.message?.let { message ->
@@ -88,7 +89,7 @@ fun SystemConfigScreen(viewModel: SystemConfigViewModel = hiltViewModel()) {
         state.error?.let { message ->
             item {
                 Spacer(Modifier.height(10.dp))
-                Text(message, color = colors.error, style = MaterialTheme.typography.bodyMedium)
+                RetryRow(message = message, onRetry = { viewModel.load() })
             }
         }
 

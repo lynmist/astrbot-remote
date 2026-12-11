@@ -1,11 +1,12 @@
 package app.lingyun.astrbot.remote.ui.deck
 
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.lingyun.astrbot.remote.core.api.SystemStats
 import app.lingyun.astrbot.remote.core.conn.ActiveConnection
-import app.lingyun.astrbot.remote.core.net.AstrException
 import app.lingyun.astrbot.remote.core.profile.ProfileStore
+import app.lingyun.astrbot.remote.ui.common.ConnectionAwareViewModel
+import app.lingyun.astrbot.remote.ui.common.apiCall
+import app.lingyun.astrbot.remote.ui.common.isPermissionDenied
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -16,9 +17,9 @@ import javax.inject.Inject
 
 @HiltViewModel
 class DeckViewModel @Inject constructor(
-    private val store: ProfileStore,
-    private val http: OkHttpClient,
-) : ViewModel() {
+    store: ProfileStore,
+    http: OkHttpClient,
+) : ConnectionAwareViewModel(store, http) {
 
     data class UiState(
         val profileName: String? = null,
@@ -48,27 +49,26 @@ class DeckViewModel @Inject constructor(
 
             _state.update { it.copy(profileName = profile.name, loading = true) }
 
-            val session = runCatching { ActiveConnection.session(profile, http) }.getOrNull()
-            if (session == null) {
+            val session = apiCall { ActiveConnection.session(profile, http) }.getOrElse {
                 _state.update { it.copy(loading = false, error = "地址无效") }
                 return@launch
             }
             val api = session.api
 
             val started = System.nanoTime()
-            val startTime = runCatching { api.startTime() }.getOrNull()
+            val startTime = apiCall { api.startTime() }.getOrNull()
             val rtt = if (startTime != null) (System.nanoTime() - started) / 1_000_000 else null
 
             // 版本号很少变，一分钟拉一次就够了，不必每轮都问。
             val now = System.currentTimeMillis()
             val version = if (now - lastVersionAt > VERSION_INTERVAL_MS) {
                 lastVersionAt = now
-                runCatching { api.version().version }.getOrNull()
+                apiCall { api.version().version }.getOrNull()
             } else {
                 _state.value.version
             }
 
-            val statsResult = runCatching { api.stats() }
+            val statsResult = apiCall { api.stats() }
             val stats = statsResult.getOrNull()
             val failure = statsResult.exceptionOrNull()
             val nowSeconds = now / 1000
@@ -82,7 +82,7 @@ class DeckViewModel @Inject constructor(
                     loading = false,
                     version = version,
                     stats = stats,
-                    locked = failure is AstrException.Forbidden || failure is AstrException.Unauthorized,
+                    locked = failure?.isPermissionDenied() ?: false,
                     error = if (startTime == null) "连不上服务器" else null,
                     uptimeSeconds = bootedAt?.let { nowSeconds - it },
                     latency = (old.latency + listOfNotNull(rtt)).takeLast(SAMPLES),

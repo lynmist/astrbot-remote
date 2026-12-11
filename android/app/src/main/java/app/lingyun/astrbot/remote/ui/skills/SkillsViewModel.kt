@@ -1,6 +1,5 @@
 package app.lingyun.astrbot.remote.ui.skills
 
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.lingyun.astrbot.remote.core.api.JsonTree
 import app.lingyun.astrbot.remote.core.conn.ActiveConnection
@@ -8,6 +7,10 @@ import app.lingyun.astrbot.remote.core.net.AstrBaseUrl
 import app.lingyun.astrbot.remote.core.net.FileUploader
 import app.lingyun.astrbot.remote.core.net.PinnedTls
 import app.lingyun.astrbot.remote.core.profile.ProfileStore
+import app.lingyun.astrbot.remote.ui.common.ConnectionAwareViewModel
+import app.lingyun.astrbot.remote.ui.common.apiCall
+import app.lingyun.astrbot.remote.ui.common.displayMessage
+import app.lingyun.astrbot.remote.ui.common.launchApi
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -21,9 +24,9 @@ import javax.inject.Inject
 
 @HiltViewModel
 class SkillsViewModel @Inject constructor(
-    private val store: ProfileStore,
-    private val http: OkHttpClient,
-) : ViewModel() {
+    store: ProfileStore,
+    http: OkHttpClient,
+) : ConnectionAwareViewModel(store, http) {
 
     data class SkillRow(
         val name: String,
@@ -48,16 +51,12 @@ class SkillsViewModel @Inject constructor(
 
     fun refresh() {
         viewModelScope.launch {
-            val api = ActiveConnection.api(store, http) ?: run {
-                _state.update { it.copy(loading = false, error = "还没有可用的连接") }
+            val api = apiCall { requireApi() }.getOrElse { failure ->
+                _state.update { it.copy(loading = false, error = failure.displayMessage("读取失败")) }
                 return@launch
             }
-            val result = runCatching { api.skillsRaw() }
-            val raw = result.getOrNull()
-            if (raw == null) {
-                _state.update {
-                    it.copy(loading = false, error = result.exceptionOrNull()?.message ?: "读取失败")
-                }
+            val raw = apiCall { api.skillsRaw() }.getOrElse { failure ->
+                _state.update { it.copy(loading = false, error = failure.displayMessage("读取失败")) }
                 return@launch
             }
 
@@ -83,7 +82,7 @@ class SkillsViewModel @Inject constructor(
             }
 
             // 和桌面端一致的判断：runtime=sandbox 且 driver=shipyard_neo 才出现 Neo 技能。
-            val neoAvailable = runCatching { api.systemConfig() }.getOrNull()?.let { payload ->
+            val neoAvailable = apiCall { api.systemConfig() }.getOrNull()?.let { payload ->
                 val settings = payload.config["provider_settings"] as? JsonObject
                 val runtime = JsonTree.stringOf(settings?.get("computer_use_runtime"))
                 val booter = JsonTree.stringOf((settings?.get("sandbox") as? JsonObject)?.get("booter"))
@@ -112,20 +111,19 @@ class SkillsViewModel @Inject constructor(
                 rows = it.rows.map { skill -> if (skill.name == row.name) skill.copy(active = target) else skill },
             )
         }
-        viewModelScope.launch {
-            try {
-                val api = ActiveConnection.api(store, http) ?: return@launch
-                api.setSkillEnabled(row.name, target)
-                _state.update { it.copy(toggling = it.toggling - row.name, error = null) }
-            } catch (e: Exception) {
+        viewModelScope.launchApi(
+            onError = { failure ->
                 _state.update {
                     it.copy(
                         toggling = it.toggling - row.name,
                         rows = it.rows.map { skill -> if (skill.name == row.name) skill.copy(active = current) else skill },
-                        error = e.message ?: "切换失败",
+                        error = failure.displayMessage("切换失败"),
                     )
                 }
-            }
+            },
+        ) {
+            requireApi().setSkillEnabled(row.name, target)
+            _state.update { it.copy(toggling = it.toggling - row.name, error = null) }
         }
     }
 
@@ -133,23 +131,18 @@ class SkillsViewModel @Inject constructor(
     fun delete(row: SkillRow) {
         if (_state.value.deleting != null) return
         _state.update { it.copy(deleting = row.name, error = null) }
-        viewModelScope.launch {
-            val api = ActiveConnection.api(store, http)
-            if (api == null) {
-                _state.update { it.copy(deleting = null, error = "还没有可用的连接") }
-                return@launch
-            }
-            try {
-                api.deleteSkill(row.name)
-                _state.update {
-                    it.copy(
-                        deleting = null,
-                        message = "已删除 ${row.name}",
-                        rows = it.rows.filterNot { skill -> skill.name == row.name },
-                    )
-                }
-            } catch (e: Exception) {
-                _state.update { it.copy(deleting = null, error = e.message ?: "删除失败") }
+        viewModelScope.launchApi(
+            onError = { failure ->
+                _state.update { it.copy(deleting = null, error = failure.displayMessage("删除失败")) }
+            },
+        ) {
+            requireApi().deleteSkill(row.name)
+            _state.update {
+                it.copy(
+                    deleting = null,
+                    message = "已删除 ${row.name}",
+                    rows = it.rows.filterNot { skill -> skill.name == row.name },
+                )
             }
         }
     }

@@ -1,12 +1,12 @@
 package app.lingyun.astrbot.remote.ui.conversations
 
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import app.lingyun.astrbot.remote.core.api.AstrApi
 import app.lingyun.astrbot.remote.core.api.ConversationBot
 import app.lingyun.astrbot.remote.core.api.ConversationSummary
-import app.lingyun.astrbot.remote.core.conn.ActiveConnection
 import app.lingyun.astrbot.remote.core.profile.ProfileStore
+import app.lingyun.astrbot.remote.ui.common.ConnectionAwareViewModel
+import app.lingyun.astrbot.remote.ui.common.apiCall
+import app.lingyun.astrbot.remote.ui.common.displayMessage
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -21,9 +21,9 @@ import javax.inject.Inject
  */
 @HiltViewModel
 class ConversationsViewModel @Inject constructor(
-    private val store: ProfileStore,
-    private val http: OkHttpClient,
-) : ViewModel() {
+    store: ProfileStore,
+    http: OkHttpClient,
+) : ConnectionAwareViewModel(store, http) {
 
     data class UiState(
         val rows: List<ConversationSummary> = emptyList(),
@@ -57,31 +57,26 @@ class ConversationsViewModel @Inject constructor(
 
     private fun load(page: Int) {
         viewModelScope.launch {
-            val api = ActiveConnection.api(store, http)
-            if (api == null) {
-                _state.update { it.copy(loading = false, error = "还没有可用的连接") }
+            val api = apiCall { requireApi() }.getOrElse { failure ->
+                _state.update { it.copy(loading = false, error = failure.displayMessage("读取失败")) }
                 return@launch
             }
 
             if (_state.value.bots.isEmpty()) {
-                val bots = runCatching { api.conversationFilterOptions() }.getOrDefault(emptyList())
+                val bots = apiCall { api.conversationFilterOptions() }.getOrElse { emptyList() }
                 _state.update { it.copy(bots = bots) }
             }
 
             _state.update { it.copy(loading = true, error = null) }
             val current = _state.value
-            val result = runCatching {
+            val payload = apiCall {
                 api.conversations(
                     page = page,
                     platform = current.platform,
                     keyword = current.keyword.trim().takeIf { it.isNotEmpty() },
                 )
-            }
-            val payload = result.getOrNull()
-            if (payload == null) {
-                _state.update {
-                    it.copy(loading = false, error = result.exceptionOrNull()?.message ?: "读取失败")
-                }
+            }.getOrElse { failure ->
+                _state.update { it.copy(loading = false, error = failure.displayMessage("读取失败")) }
                 return@launch
             }
             _state.update {

@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -33,6 +32,9 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.lingyun.astrbot.remote.core.api.PluginSource
+import app.lingyun.astrbot.remote.ui.common.RetryRow
+import app.lingyun.astrbot.remote.ui.theme.AstrDivider
+import app.lingyun.astrbot.remote.ui.theme.AstrLine
 
 @Composable
 fun PluginSourcesScreen(viewModel: PluginSourcesViewModel = hiltViewModel()) {
@@ -87,7 +89,7 @@ fun PluginSourcesScreen(viewModel: PluginSourcesViewModel = hiltViewModel()) {
         when {
             state.locked -> item { Card("LOCKED", "当前凭据没有 plugin 权限。") }
             state.error != null -> item {
-                Text(state.error ?: "", color = colors.error, style = MaterialTheme.typography.bodyMedium)
+                RetryRow(message = state.error ?: "", onRetry = { viewModel.refresh() })
             }
             state.rows.isEmpty() && state.loading -> item {
                 Text("读取中…", color = colors.onSurfaceVariant)
@@ -118,7 +120,7 @@ fun PluginSourcesScreen(viewModel: PluginSourcesViewModel = hiltViewModel()) {
                         Text("删除", fontSize = 11.sp, color = colors.error)
                     }
                 }
-                HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.35f))
+                AstrDivider(AstrLine.FAINT)
             }
         }
 

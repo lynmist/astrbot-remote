@@ -1,9 +1,11 @@
 package app.lingyun.astrbot.remote.ui.config
 
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import app.lingyun.astrbot.remote.core.conn.ActiveConnection
 import app.lingyun.astrbot.remote.core.profile.ProfileStore
+import app.lingyun.astrbot.remote.ui.common.ConnectionAwareViewModel
+import app.lingyun.astrbot.remote.ui.common.apiCall
+import app.lingyun.astrbot.remote.ui.common.displayMessage
+import app.lingyun.astrbot.remote.ui.common.launchApi
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -21,9 +23,9 @@ import javax.inject.Inject
  */
 @HiltViewModel
 class SystemConfigViewModel @Inject constructor(
-    private val store: ProfileStore,
-    private val http: OkHttpClient,
-) : ViewModel() {
+    store: ProfileStore,
+    http: OkHttpClient,
+) : ConnectionAwareViewModel(store, http) {
 
     data class UiState(
         val text: String = "",
@@ -42,27 +44,20 @@ class SystemConfigViewModel @Inject constructor(
     fun load() {
         viewModelScope.launch {
             _state.update { it.copy(loading = true, error = null) }
-            val api = ActiveConnection.api(store, http)
-            if (api == null) {
-                _state.update { it.copy(loading = false, error = "还没有可用的连接") }
-                return@launch
-            }
-            val result = runCatching { api.systemConfig() }
-            val payload = result.getOrNull()
-            if (payload == null) {
-                _state.update {
-                    it.copy(loading = false, error = result.exceptionOrNull()?.message ?: "读取失败")
-                }
-                return@launch
-            }
-            _state.update {
-                it.copy(
-                    text = pretty(payload.config),
-                    editing = false,
-                    loading = false,
-                    error = null,
-                    serverTime = payload.serverTime,
-                    schemaSections = payload.metadata?.size ?: 0,
+            val loaded = apiCall { requireApi().systemConfig() }
+            _state.update { current ->
+                loaded.fold(
+                    onSuccess = { payload ->
+                        current.copy(
+                            text = pretty(payload.config),
+                            editing = false,
+                            loading = false,
+                            error = null,
+                            serverTime = payload.serverTime,
+                            schemaSections = payload.metadata?.size ?: 0,
+                        )
+                    },
+                    onFailure = { failure -> current.copy(loading = false, error = failure.displayMessage("读取失败")) },
                 )
             }
         }
@@ -84,21 +79,16 @@ class SystemConfigViewModel @Inject constructor(
         }
 
         _state.update { it.copy(saving = true, error = null) }
-        viewModelScope.launch {
-            val api = ActiveConnection.api(store, http)
-            if (api == null) {
-                _state.update { it.copy(saving = false, error = "还没有可用的连接") }
-                return@launch
+        viewModelScope.launchApi(
+            onError = { failure ->
+                _state.update { it.copy(saving = false, error = failure.displayMessage("保存失败")) }
+            },
+        ) {
+            requireApi().saveSystemConfig(config)
+            _state.update {
+                it.copy(saving = false, editing = false, message = "已保存系统配置")
             }
-            try {
-                api.saveSystemConfig(config)
-                _state.update {
-                    it.copy(saving = false, editing = false, message = "已保存系统配置")
-                }
-                load()
-            } catch (e: Exception) {
-                _state.update { it.copy(saving = false, error = e.message ?: "保存失败") }
-            }
+            load()
         }
     }
 

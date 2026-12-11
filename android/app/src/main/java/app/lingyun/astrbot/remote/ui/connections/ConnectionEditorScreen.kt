@@ -12,7 +12,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
@@ -22,7 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -33,8 +32,7 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.lingyun.astrbot.remote.core.net.AstrBaseUrl
-import app.lingyun.astrbot.remote.core.profile.Profile
-import java.util.UUID
+import app.lingyun.astrbot.remote.ui.theme.AstrDivider
 
 @Composable
 fun ConnectionEditorScreen(
@@ -43,28 +41,19 @@ fun ConnectionEditorScreen(
     viewModel: ConnectionsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val draft by viewModel.draft.collectAsStateWithLifecycle()
     val colors = MaterialTheme.colorScheme
 
-    var draft by remember(profileId) {
-        mutableStateOf(
-            if (profileId == null) Profile(
-                id = UUID.randomUUID().toString(),
-                name = "",
-                baseUrl = "",
-            ) else null,
-        )
-    }
-    var urlError by remember(profileId) { mutableStateOf<String?>(null) }
-    var confirmDelete by remember { mutableStateOf(false) }
-
-    // 编辑已有连接时，档案是异步读出来的，拿到再铺进表单。
+    // 编辑已有连接时，档案是异步读出来的，拿到再种进草稿。
+    // 草稿在 ViewModel 里，旋转 / 分屏重建都不会丢输入。
     LaunchedEffect(profileId, state.rows) {
-        if (draft == null) {
-            draft = state.rows.firstOrNull { it.profile.id == profileId }?.profile
-        }
+        viewModel.beginDraft(profileId, state.rows.firstOrNull { it.profile.id == profileId }?.profile)
     }
 
-    val current = draft
+    var urlError by rememberSaveable(profileId) { mutableStateOf<String?>(null) }
+    var confirmDelete by rememberSaveable { mutableStateOf(false) }
+
+    val current = draft?.profile
     if (current == null) {
         Column(
             modifier = Modifier
@@ -103,7 +92,7 @@ fun ConnectionEditorScreen(
 
         OutlinedTextField(
             value = current.name,
-            onValueChange = { draft = current.copy(name = it) },
+            onValueChange = { value -> viewModel.editDraft { it.copy(name = value) } },
             label = { Text("名称") },
             placeholder = { Text("客厅 / 服务器") },
             singleLine = true,
@@ -112,8 +101,8 @@ fun ConnectionEditorScreen(
 
         OutlinedTextField(
             value = current.baseUrl,
-            onValueChange = {
-                draft = current.copy(baseUrl = it)
+            onValueChange = { value ->
+                viewModel.editDraft { it.copy(baseUrl = value) }
                 urlError = null
             },
             label = { Text("地址") },
@@ -131,7 +120,7 @@ fun ConnectionEditorScreen(
 
         OutlinedTextField(
             value = current.apiKey.orEmpty(),
-            onValueChange = { draft = current.copy(apiKey = it.ifBlank { null }) },
+            onValueChange = { value -> viewModel.editDraft { it.copy(apiKey = value.ifBlank { null }) } },
             label = { Text("API Key") },
             placeholder = { Text("abk_…") },
             supportingText = { Text("数据面用它；没有管理员会话时也只能用它", fontSize = 10.sp) },
@@ -140,7 +129,7 @@ fun ConnectionEditorScreen(
         )
 
         Spacer(Modifier.height(8.dp))
-        HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.45f))
+        AstrDivider()
         Spacer(Modifier.height(8.dp))
 
         Text(
@@ -160,7 +149,7 @@ fun ConnectionEditorScreen(
             TextButton(
                 onClick = {
                     viewModel.trustCertificate(current) { fingerprint ->
-                        draft = current.copy(certFingerprint = fingerprint)
+                        viewModel.editDraft { it.copy(certFingerprint = fingerprint) }
                     }
                 },
                 enabled = !state.busy,
@@ -168,7 +157,7 @@ fun ConnectionEditorScreen(
                 Text("信任当前证书", fontSize = 11.sp)
             }
             if (current.certFingerprint != null) {
-                TextButton(onClick = { draft = current.copy(certFingerprint = null) }) {
+                TextButton(onClick = { viewModel.editDraft { it.copy(certFingerprint = null) } }) {
                     Text("清除", fontSize = 11.sp, color = colors.error)
                 }
             }
@@ -181,7 +170,7 @@ fun ConnectionEditorScreen(
         )
 
         Spacer(Modifier.height(8.dp))
-        HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.45f))
+        AstrDivider()
         Spacer(Modifier.height(8.dp))
 
         Text(
@@ -203,7 +192,7 @@ fun ConnectionEditorScreen(
 
         OutlinedTextField(
             value = current.adminUsername.orEmpty(),
-            onValueChange = { draft = current.copy(adminUsername = it.ifBlank { null }) },
+            onValueChange = { value -> viewModel.editDraft { it.copy(adminUsername = value.ifBlank { null }) } },
             label = { Text("用户名") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
@@ -211,7 +200,7 @@ fun ConnectionEditorScreen(
 
         OutlinedTextField(
             value = current.adminPassword.orEmpty(),
-            onValueChange = { draft = current.copy(adminPassword = it.ifBlank { null }) },
+            onValueChange = { value -> viewModel.editDraft { it.copy(adminPassword = value.ifBlank { null }) } },
             label = { Text("密码") },
             singleLine = true,
             visualTransformation = PasswordVisualTransformation(),
@@ -219,7 +208,7 @@ fun ConnectionEditorScreen(
             modifier = Modifier.fillMaxWidth(),
         )
 
-        var totp by remember(profileId) { mutableStateOf("") }
+        var totp by rememberSaveable(profileId) { mutableStateOf("") }
         OutlinedTextField(
             value = totp,
             onValueChange = { totp = it },
@@ -238,7 +227,7 @@ fun ConnectionEditorScreen(
             )
             Switch(
                 checked = current.trustedDevice,
-                onCheckedChange = { draft = current.copy(trustedDevice = it) },
+                onCheckedChange = { value -> viewModel.editDraft { it.copy(trustedDevice = value) } },
             )
         }
         Text(
@@ -256,7 +245,7 @@ fun ConnectionEditorScreen(
                     password = current.adminPassword.orEmpty(),
                     code = totp,
                     trustDevice = current.trustedDevice,
-                ) { updated -> draft = updated }
+                ) { updated -> viewModel.editDraft { updated } }
             },
             enabled = !state.busy && !current.adminUsername.isNullOrBlank() && !current.adminPassword.isNullOrBlank(),
         ) {

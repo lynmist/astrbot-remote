@@ -3,7 +3,6 @@ import app.lingyun.astrbot.remote.ui.common.LoadOnce
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Column
@@ -16,7 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -33,8 +31,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.lingyun.astrbot.remote.ui.common.LockedCard
+import app.lingyun.astrbot.remote.ui.common.RetryRow
 import app.lingyun.astrbot.remote.ui.common.displayName
 import app.lingyun.astrbot.remote.ui.common.readUriBytes
+import app.lingyun.astrbot.remote.ui.theme.AstrDivider
+import app.lingyun.astrbot.remote.ui.theme.AstrLine
 import kotlinx.coroutines.launch
 
 @Composable
@@ -109,10 +111,15 @@ fun PluginsScreen(
         }
 
         when {
-            state.locked -> item { LockedCard() }
+            state.locked -> item {
+                LockedCard(
+                    title = "当前凭据没有 plugin 权限。",
+                    hint = "换一把带 plugin scope 的 API Key，或在连接里建立管理员会话。",
+                )
+            }
 
             state.error != null -> item {
-                Text(state.error ?: "", color = colors.error, style = MaterialTheme.typography.bodyMedium)
+                RetryRow(message = state.error ?: "", onRetry = { viewModel.refresh() })
             }
 
             state.rows.isEmpty() && state.loading -> item {
@@ -175,27 +182,6 @@ private fun PluginRow(plugin: app.lingyun.astrbot.remote.core.api.PluginSummary,
             }
             Switch(checked = plugin.activated, onCheckedChange = onToggle)
         }
-        HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.35f))
-    }
-}
-
-@Composable
-private fun LockedCard() {
-    val colors = MaterialTheme.colorScheme
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .border(1.dp, colors.outline.copy(alpha = 0.6f))
-            .padding(18.dp),
-    ) {
-        Text("LOCKED", fontSize = 10.sp, letterSpacing = 1.6.sp, fontFamily = FontFamily.Monospace, color = colors.error)
-        Spacer(Modifier.height(8.dp))
-        Text("当前凭据没有 plugin 权限。", style = MaterialTheme.typography.bodyMedium, color = colors.onBackground)
-        Spacer(Modifier.height(6.dp))
-        Text(
-            "换一把带 plugin scope 的 API Key，或在连接里建立管理员会话。",
-            style = MaterialTheme.typography.bodySmall,
-            color = colors.onSurfaceVariant,
-        )
+        AstrDivider(AstrLine.FAINT)
     }
 }

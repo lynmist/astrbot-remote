@@ -1,9 +1,7 @@
 package app.lingyun.astrbot.remote.ui.adapters
 import app.lingyun.astrbot.remote.ui.common.LoadOnce
 
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -14,7 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -30,6 +27,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.lingyun.astrbot.remote.ui.common.LockedCard
+import app.lingyun.astrbot.remote.ui.common.RetryRow
+import app.lingyun.astrbot.remote.ui.theme.AstrDivider
+import app.lingyun.astrbot.remote.ui.theme.AstrLine
 
 @Composable
 fun AdaptersScreen(
@@ -86,13 +87,18 @@ fun AdaptersScreen(
         }
 
         when {
-            state.locked -> item { LockedCard(onOpenConnections) }
+            state.locked -> item {
+                LockedCard(
+                    title = "当前凭据没有 bot 权限。",
+                    hint = "换一把带 bot scope 的 API Key，或在连接里建立管理员会话。",
+                    onOpenConnections = onOpenConnections,
+                )
+            }
 
             state.error != null -> item {
-                Text(
-                    text = state.error ?: "",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.error,
+                RetryRow(
+                    message = state.error ?: "",
+                    onRetry = { viewModel.refresh() },
                 )
             }
 
@@ -120,7 +126,7 @@ fun AdaptersScreen(
                         StatCell("异常", state.errors.toString(), Modifier.weight(1f))
                     }
                     Spacer(Modifier.height(10.dp))
-                    HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.45f))
+                    AstrDivider()
                     Spacer(Modifier.height(8.dp))
                 }
                 items(items = state.rows, key = { it.bot.id }) { row ->
@@ -227,39 +233,6 @@ private fun AdapterRow(
                 onCheckedChange = { onToggle() },
             )
         }
-        HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.35f))
-    }
-}
-
-@Composable
-private fun LockedCard(onOpenConnections: () -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .border(1.dp, colors.outline.copy(alpha = 0.6f))
-            .padding(18.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Text(
-            text = "LOCKED",
-            fontSize = 10.sp,
-            letterSpacing = 1.6.sp,
-            fontFamily = FontFamily.Monospace,
-            color = colors.error,
-        )
-        Text(
-            text = "当前凭据没有 bot 权限。",
-            style = MaterialTheme.typography.bodyMedium,
-            color = colors.onBackground,
-        )
-        Text(
-            text = "换一把带 bot scope 的 API Key，或在连接里建立管理员会话。",
-            style = MaterialTheme.typography.bodySmall,
-            color = colors.onSurfaceVariant,
-        )
-        TextButton(onClick = onOpenConnections) {
-            Text(text = "去连接页", fontSize = 12.sp)
-        }
+        AstrDivider(AstrLine.FAINT)
     }
 }

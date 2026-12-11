@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -27,6 +26,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.lingyun.astrbot.remote.ui.common.RetryRow
+import app.lingyun.astrbot.remote.ui.theme.AstrDivider
+import app.lingyun.astrbot.remote.ui.theme.AstrLine
 
 @Composable
 fun MarketScreen(viewModel: MarketViewModel = hiltViewModel()) {
@@ -103,13 +105,13 @@ fun MarketScreen(viewModel: MarketViewModel = hiltViewModel()) {
                 }
             }
             Spacer(Modifier.height(6.dp))
-            HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.45f))
+            AstrDivider()
         }
 
         when {
             state.error != null -> item {
                 Spacer(Modifier.height(14.dp))
-                Text(state.error ?: "", color = colors.error, style = MaterialTheme.typography.bodyMedium)
+                RetryRow(message = state.error ?: "", onRetry = { viewModel.refresh() })
             }
             state.loading && state.market == null -> item {
                 Spacer(Modifier.height(14.dp))
@@ -175,7 +177,7 @@ fun MarketScreen(viewModel: MarketViewModel = hiltViewModel()) {
                         }
                     }
                 }
-                HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.35f))
+                AstrDivider(AstrLine.FAINT)
             }
         }
 

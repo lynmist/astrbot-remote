@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -34,8 +33,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.lingyun.astrbot.remote.ui.common.RetryRow
 import app.lingyun.astrbot.remote.ui.common.displayName
 import app.lingyun.astrbot.remote.ui.common.readUriBytes
+import app.lingyun.astrbot.remote.ui.theme.AstrDivider
+import app.lingyun.astrbot.remote.ui.theme.AstrLine
 import kotlinx.coroutines.launch
 
 @Composable
@@ -125,7 +127,7 @@ fun SkillsScreen(
                 }
             }
             Spacer(Modifier.height(18.dp))
-            HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.45f))
+            AstrDivider()
         }
 
         state.message?.let { message ->
@@ -138,7 +140,7 @@ fun SkillsScreen(
         when {
             state.error != null -> item {
                 Spacer(Modifier.height(14.dp))
-                Text(state.error ?: "", color = colors.error, style = MaterialTheme.typography.bodyMedium)
+                RetryRow(message = state.error ?: "", onRetry = { viewModel.refresh() })
             }
             state.rows.isEmpty() && state.loading -> item {
                 Spacer(Modifier.height(14.dp))
@@ -185,7 +187,7 @@ fun SkillsScreen(
                         Text("删除", fontSize = 10.sp, color = colors.error)
                     }
                 }
-                HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.35f))
+                AstrDivider(AstrLine.FAINT)
             }
         }
     }

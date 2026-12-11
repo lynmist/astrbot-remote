@@ -33,6 +33,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
+import app.lingyun.astrbot.remote.ui.common.LockedCard
+import app.lingyun.astrbot.remote.ui.common.RetryRow
 import kotlinx.coroutines.delay
 
 @Composable
@@ -85,13 +87,16 @@ fun DeckScreen(
         Spacer(Modifier.height(26.dp))
 
         when {
-            state.error != null -> Text(
-                text = state.error ?: "",
-                style = MaterialTheme.typography.bodyMedium,
-                color = colors.error,
+            state.error != null -> RetryRow(
+                message = state.error ?: "",
+                onRetry = { viewModel.refresh() },
             )
 
-            state.locked -> LockedCard(onOpenConnections)
+            state.locked -> LockedCard(
+                title = "总览读取的是系统统计，API Key 拿不到这个 scope。",
+                hint = "在连接编辑页填管理员账号，建立一个会话就解锁。",
+                onOpenConnections = onOpenConnections,
+            )
 
             state.stats == null -> Text(
                 text = "读取中…",

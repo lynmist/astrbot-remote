@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
@@ -30,10 +29,13 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.lingyun.astrbot.remote.core.api.ProviderSource
 import app.lingyun.astrbot.remote.core.api.ProviderSummary
+import app.lingyun.astrbot.remote.ui.theme.AstrDivider
+import app.lingyun.astrbot.remote.ui.theme.AstrLine
 
 @Composable
 fun ProviderDetailScreen(
@@ -150,7 +152,7 @@ fun ProviderDetailScreen(
                     }
                 }
             }
-            HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.45f))
+            AstrDivider()
             Spacer(Modifier.height(16.dp))
         }
 
@@ -253,6 +255,7 @@ fun ProviderDetailScreen(
     detail.providerForm?.let { form ->
         AlertDialog(
             onDismissRequest = { if (!detail.savingProvider) viewModel.dismissProviderForm() },
+            properties = DialogProperties(dismissOnClickOutside = false),
             title = { Text(if (form.originalId == null) "新增模型" else "编辑模型") },
             text = {
                 Column {
@@ -365,6 +368,6 @@ private fun ProviderRow(
                 onCheckedChange = onToggle,
             )
         }
-        HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.35f))
+        AstrDivider(AstrLine.FAINT)
     }
 }

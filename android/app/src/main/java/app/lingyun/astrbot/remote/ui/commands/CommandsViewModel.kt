@@ -1,12 +1,14 @@
 package app.lingyun.astrbot.remote.ui.commands
 
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.lingyun.astrbot.remote.core.api.CommandItem
 import app.lingyun.astrbot.remote.core.api.CommandListPayload
 import app.lingyun.astrbot.remote.core.api.CommandSummary
-import app.lingyun.astrbot.remote.core.conn.ActiveConnection
 import app.lingyun.astrbot.remote.core.profile.ProfileStore
+import app.lingyun.astrbot.remote.ui.common.ConnectionAwareViewModel
+import app.lingyun.astrbot.remote.ui.common.apiCall
+import app.lingyun.astrbot.remote.ui.common.displayMessage
+import app.lingyun.astrbot.remote.ui.common.launchApi
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -21,9 +23,9 @@ import javax.inject.Inject
  */
 @HiltViewModel
 class CommandsViewModel @Inject constructor(
-    private val store: ProfileStore,
-    private val http: OkHttpClient,
-) : ViewModel() {
+    store: ProfileStore,
+    http: OkHttpClient,
+) : ConnectionAwareViewModel(store, http) {
 
     data class EditorState(
         val open: Boolean = false,
@@ -54,18 +56,13 @@ class CommandsViewModel @Inject constructor(
 
     fun refresh() {
         viewModelScope.launch {
-            val api = ActiveConnection.api(store, http)
-            if (api == null) {
-                _state.update { it.copy(loading = false, error = "还没有可用的连接") }
+            val api = apiCall { requireApi() }.getOrElse { failure ->
+                _state.update { it.copy(loading = false, error = failure.displayMessage("读取失败")) }
                 return@launch
             }
             _state.update { it.copy(loading = true, error = null) }
-            val result = runCatching { api.commands() }
-            val payload = result.getOrNull()
-            if (payload == null) {
-                _state.update {
-                    it.copy(loading = false, error = result.exceptionOrNull()?.message ?: "读取失败")
-                }
+            val payload = apiCall { api.commands() }.getOrElse { failure ->
+                _state.update { it.copy(loading = false, error = failure.displayMessage("读取失败")) }
                 return@launch
             }
             apply(payload)
@@ -90,25 +87,20 @@ class CommandsViewModel @Inject constructor(
     fun toggle(item: CommandItem, enabled: Boolean) {
         if (_state.value.busyHandler != null) return
         _state.update { it.copy(busyHandler = item.handler, error = null) }
-        viewModelScope.launch {
-            val api = ActiveConnection.api(store, http)
-            if (api == null) {
-                _state.update { it.copy(busyHandler = null, error = "还没有可用的连接") }
-                return@launch
-            }
-            try {
-                api.setCommandEnabled(item.handler, enabled)
-                _state.update {
-                    it.copy(
-                        busyHandler = null,
-                        message = "${item.title} 已${if (enabled) "启用" else "停用"}",
-                        rows = it.rows.map { row ->
-                            if (row.handler == item.handler) row.copy(enabled = enabled) else row
-                        },
-                    )
-                }
-            } catch (e: Exception) {
-                _state.update { it.copy(busyHandler = null, error = e.message ?: "切换失败") }
+        viewModelScope.launchApi(
+            onError = { failure ->
+                _state.update { it.copy(busyHandler = null, error = failure.displayMessage("切换失败")) }
+            },
+        ) {
+            requireApi().setCommandEnabled(item.handler, enabled)
+            _state.update {
+                it.copy(
+                    busyHandler = null,
+                    message = "${item.title} 已${if (enabled) "启用" else "停用"}",
+                    rows = it.rows.map { row ->
+                        if (row.handler == item.handler) row.copy(enabled = enabled) else row
+                    },
+                )
             }
         }
     }
@@ -152,30 +144,26 @@ class CommandsViewModel @Inject constructor(
         }
 
         _state.update { it.copy(editor = editor.copy(busy = true, error = null)) }
-        viewModelScope.launch {
-            val api = ActiveConnection.api(store, http)
-            if (api == null) {
-                _state.update { it.copy(editor = it.editor.copy(busy = false, error = "还没有可用的连接")) }
-                return@launch
+        viewModelScope.launchApi(
+            onError = { failure ->
+                _state.update { it.copy(editor = it.editor.copy(busy = false, error = failure.displayMessage("保存失败"))) }
+            },
+        ) {
+            val api = requireApi()
+            if (editor.enabled != item.enabled) api.setCommandEnabled(item.handler, editor.enabled)
+            if (alias != item.command || aliases != item.aliases) {
+                api.renameCommand(item.handler, alias, aliases)
             }
-            try {
-                if (editor.enabled != item.enabled) api.setCommandEnabled(item.handler, editor.enabled)
-                if (alias != item.command || aliases != item.aliases) {
-                    api.renameCommand(item.handler, alias, aliases)
-                }
-                if (editor.permission.trim() != item.permission) {
-                    api.setCommandPermission(item.handler, editor.permission.trim())
-                }
-                _state.update {
-                    it.copy(
-                        editor = EditorState(),
-                        message = "已保存 ${item.handler}",
-                    )
-                }
-                refresh()
-            } catch (e: Exception) {
-                _state.update { it.copy(editor = it.editor.copy(busy = false, error = e.message ?: "保存失败")) }
+            if (editor.permission.trim() != item.permission) {
+                api.setCommandPermission(item.handler, editor.permission.trim())
             }
+            _state.update {
+                it.copy(
+                    editor = EditorState(),
+                    message = "已保存 ${item.handler}",
+                )
+            }
+            refresh()
         }
     }
 }

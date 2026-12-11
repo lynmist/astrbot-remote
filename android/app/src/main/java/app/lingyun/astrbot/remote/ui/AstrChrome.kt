@@ -26,7 +26,6 @@ import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.Tune
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -66,6 +65,7 @@ import app.lingyun.astrbot.remote.ui.plugins.PluginsScreen
 import app.lingyun.astrbot.remote.ui.providers.ProviderDetailScreen
 import app.lingyun.astrbot.remote.ui.providers.ProvidersScreen
 import app.lingyun.astrbot.remote.ui.skills.SkillsScreen
+import app.lingyun.astrbot.remote.ui.theme.AstrDivider
 
 internal data class Dest(
     val route: String,
@@ -134,10 +134,7 @@ internal fun AstrTopBar(
                 }
             }
         }
-        HorizontalDivider(
-            thickness = 1.dp,
-            color = colors.outline.copy(alpha = 0.45f),
-        )
+        AstrDivider()
     }
 }
 
@@ -153,10 +150,7 @@ internal fun AstrDock(current: String?, onSelect: (String) -> Unit) {
             .fillMaxWidth()
             .background(colors.background),
     ) {
-        HorizontalDivider(
-            thickness = 1.dp,
-            color = colors.outline.copy(alpha = 0.45f),
-        )
+        AstrDivider()
         Row(
             modifier = Modifier
                 .fillMaxWidth()

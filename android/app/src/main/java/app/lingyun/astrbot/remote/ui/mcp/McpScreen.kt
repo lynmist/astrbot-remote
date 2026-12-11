@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
@@ -27,8 +26,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.lingyun.astrbot.remote.ui.common.RetryRow
+import app.lingyun.astrbot.remote.ui.theme.AstrDivider
+import app.lingyun.astrbot.remote.ui.theme.AstrLine
 
 @Composable
 fun McpScreen(viewModel: McpViewModel = hiltViewModel()) {
@@ -72,7 +75,7 @@ fun McpScreen(viewModel: McpViewModel = hiltViewModel()) {
                 color = colors.onSurfaceVariant,
             )
             Spacer(Modifier.height(18.dp))
-            HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.45f))
+            AstrDivider()
         }
 
         state.message?.let { message ->
@@ -90,7 +93,7 @@ fun McpScreen(viewModel: McpViewModel = hiltViewModel()) {
         when {
             state.error != null -> item {
                 Spacer(Modifier.height(14.dp))
-                Text(state.error ?: "", color = colors.error, style = MaterialTheme.typography.bodyMedium)
+                RetryRow(message = state.error ?: "", onRetry = { viewModel.refresh() })
             }
             state.rows.isEmpty() && state.loading -> item {
                 Spacer(Modifier.height(14.dp))
@@ -133,7 +136,7 @@ fun McpScreen(viewModel: McpViewModel = hiltViewModel()) {
                         )
                     }
                 }
-                HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.35f))
+                AstrDivider(AstrLine.FAINT)
             }
         }
     }
@@ -142,6 +145,7 @@ fun McpScreen(viewModel: McpViewModel = hiltViewModel()) {
     if (editor.open) {
         AlertDialog(
             onDismissRequest = { viewModel.closeEditor() },
+            properties = DialogProperties(dismissOnClickOutside = false),
             title = {
                 Text(if (editor.originalName == null) "新建 MCP 服务器" else "编辑 MCP 服务器")
             },

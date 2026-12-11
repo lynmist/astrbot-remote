@@ -1,13 +1,14 @@
 package app.lingyun.astrbot.remote.ui.market
 
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.lingyun.astrbot.remote.core.api.MarketParser
 import app.lingyun.astrbot.remote.core.api.MarketPlugin
 import app.lingyun.astrbot.remote.core.api.MarketRegistry
-import app.lingyun.astrbot.remote.core.conn.ActiveConnection
-import app.lingyun.astrbot.remote.core.net.AstrException
 import app.lingyun.astrbot.remote.core.profile.ProfileStore
+import app.lingyun.astrbot.remote.ui.common.ConnectionAwareViewModel
+import app.lingyun.astrbot.remote.ui.common.apiCall
+import app.lingyun.astrbot.remote.ui.common.displayMessage
+import app.lingyun.astrbot.remote.ui.common.launchApi
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -19,9 +20,9 @@ import javax.inject.Inject
 
 @HiltViewModel
 class MarketViewModel @Inject constructor(
-    private val store: ProfileStore,
-    private val http: OkHttpClient,
-) : ViewModel() {
+    store: ProfileStore,
+    http: OkHttpClient,
+) : ConnectionAwareViewModel(store, http) {
 
     data class UiState(
         val loading: Boolean = true,
@@ -39,17 +40,13 @@ class MarketViewModel @Inject constructor(
 
     fun refresh() {
         viewModelScope.launch {
-            val api = ActiveConnection.api(store, http) ?: run {
-                _state.update { it.copy(loading = false, error = "还没有可用的连接") }
+            val api = apiCall { requireApi() }.getOrElse { failure ->
+                _state.update { it.copy(loading = false, error = failure.displayMessage("读取市场失败")) }
                 return@launch
             }
             _state.update { it.copy(loading = true, error = null) }
-            val result = runCatching { api.marketRaw() }
-            val raw = result.getOrNull()
-            if (raw == null) {
-                _state.update {
-                    it.copy(loading = false, error = result.exceptionOrNull()?.message ?: "读取市场失败")
-                }
+            val raw = apiCall { api.marketRaw() }.getOrElse { failure ->
+                _state.update { it.copy(loading = false, error = failure.displayMessage("读取市场失败")) }
                 return@launch
             }
             _state.update { it.copy(loading = false, market = MarketParser.parse(raw), error = null) }
@@ -59,8 +56,8 @@ class MarketViewModel @Inject constructor(
 
     /** 已安装标记靠对比 `/plugins` 的名字，市场条目自带 `name`。 */
     private suspend fun refreshInstalled() {
-        val api = ActiveConnection.api(store, http) ?: return
-        val names = runCatching { api.plugins() }.getOrDefault(emptyList()).map { it.name }.toSet()
+        val api = apiOrNull() ?: return
+        val names = apiCall { api.plugins() }.getOrDefault(emptyList()).map { it.name }.toSet()
         _state.update { it.copy(installed = names) }
     }
 
@@ -78,19 +75,14 @@ class MarketViewModel @Inject constructor(
             _state.update { it.copy(message = "${plugin.title} 没有可用的安装地址") }
             return
         }
-        viewModelScope.launch {
+        viewModelScope.launchApi(
+            onError = { failure ->
+                _state.update { it.copy(installing = null, message = failure.displayMessage("安装失败")) }
+            },
+        ) {
             _state.update { it.copy(installing = plugin.pluginId, message = "已提交安装 ${plugin.title}") }
-            val api = ActiveConnection.api(store, http)
-            if (api == null) {
-                _state.update { it.copy(installing = null, message = "还没有可用的连接") }
-                return@launch
-            }
-            try {
-                api.installFromMarket(plugin)
-            } catch (e: AstrException) {
-                _state.update { it.copy(installing = null, message = e.message ?: "安装失败") }
-                return@launch
-            }
+            val api = requireApi()
+            api.installFromMarket(plugin)
 
             // 服务端安装是异步的：轮询插件列表，直到它出现或者超时。
             var names = _state.value.installed
@@ -99,7 +91,7 @@ class MarketViewModel @Inject constructor(
             while (!done && attempts < 8) {
                 delay(2_000)
                 attempts++
-                names = runCatching { api.plugins() }.getOrDefault(emptyList())
+                names = apiCall { api.plugins() }.getOrDefault(emptyList())
                     .map { it.name }
                     .toSet()
                 done = plugin.name in names

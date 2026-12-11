@@ -17,7 +17,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -38,6 +37,9 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.lingyun.astrbot.remote.core.api.Persona
+import app.lingyun.astrbot.remote.ui.common.RetryRow
+import app.lingyun.astrbot.remote.ui.theme.AstrDivider
+import app.lingyun.astrbot.remote.ui.theme.AstrLine
 
 @Composable
 fun PersonasScreen(viewModel: PersonasViewModel = hiltViewModel()) {
@@ -103,7 +105,7 @@ fun PersonasScreen(viewModel: PersonasViewModel = hiltViewModel()) {
                 color = colors.onSurfaceVariant,
             )
             Spacer(Modifier.height(18.dp))
-            HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.45f))
+            AstrDivider()
         }
 
         item {
@@ -126,7 +128,7 @@ fun PersonasScreen(viewModel: PersonasViewModel = hiltViewModel()) {
         when {
             state.error != null -> item {
                 Spacer(Modifier.height(14.dp))
-                Text(state.error ?: "", color = colors.error, style = MaterialTheme.typography.bodyMedium)
+                RetryRow(message = state.error ?: "", onRetry = { viewModel.refresh() })
             }
             state.rows.isEmpty() && state.loading -> item {
                 Spacer(Modifier.height(14.dp))
@@ -188,7 +190,7 @@ fun PersonasScreen(viewModel: PersonasViewModel = hiltViewModel()) {
                         }
                     }
                 }
-                HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.35f))
+                AstrDivider(AstrLine.FAINT)
             }
         }
 
@@ -312,6 +314,7 @@ fun PersonasScreen(viewModel: PersonasViewModel = hiltViewModel()) {
         var folderParent by remember { mutableStateOf<String?>(null) }
         AlertDialog(
             onDismissRequest = { managingFolders = false },
+            properties = DialogProperties(dismissOnClickOutside = false),
             title = { Text("人格文件夹") },
             text = {
                 Column {

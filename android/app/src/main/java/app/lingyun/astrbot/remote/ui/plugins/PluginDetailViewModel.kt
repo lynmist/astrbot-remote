@@ -1,12 +1,13 @@
 package app.lingyun.astrbot.remote.ui.plugins
 
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.lingyun.astrbot.remote.core.api.AstrApi
 import app.lingyun.astrbot.remote.core.api.PluginSummary
-import app.lingyun.astrbot.remote.core.conn.ActiveConnection
-import app.lingyun.astrbot.remote.core.net.AstrException
 import app.lingyun.astrbot.remote.core.profile.ProfileStore
+import app.lingyun.astrbot.remote.ui.common.ConnectionAwareViewModel
+import app.lingyun.astrbot.remote.ui.common.apiCall
+import app.lingyun.astrbot.remote.ui.common.displayMessage
+import app.lingyun.astrbot.remote.ui.common.launchApi
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -17,9 +18,9 @@ import javax.inject.Inject
 
 @HiltViewModel
 class PluginDetailViewModel @Inject constructor(
-    private val store: ProfileStore,
-    private val http: OkHttpClient,
-) : ViewModel() {
+    store: ProfileStore,
+    http: OkHttpClient,
+) : ConnectionAwareViewModel(store, http) {
 
     data class UiState(
         val loading: Boolean = true,
@@ -34,17 +35,20 @@ class PluginDetailViewModel @Inject constructor(
 
     fun load(pluginId: String) {
         viewModelScope.launch {
-            val api = ActiveConnection.api(store, http) ?: run {
-                _state.update { it.copy(loading = false, error = "还没有可用的连接") }
-                return@launch
-            }
-            val result = runCatching { api.plugins() }
-            val plugin = result.getOrNull()?.firstOrNull { it.name == pluginId }
-            _state.update {
-                it.copy(
-                    loading = false,
-                    plugin = plugin,
-                    error = if (plugin == null) "找不到这个插件" else null,
+            val loaded = apiCall { requireApi().plugins() }
+            _state.update { current ->
+                loaded.fold(
+                    onSuccess = { plugins ->
+                        val plugin = plugins.firstOrNull { it.name == pluginId }
+                        current.copy(
+                            loading = false,
+                            plugin = plugin,
+                            error = if (plugin == null) "找不到这个插件" else null,
+                        )
+                    },
+                    onFailure = { failure ->
+                        current.copy(loading = false, error = failure.displayMessage("读取失败"))
+                    },
                 )
             }
         }
@@ -64,25 +68,24 @@ class PluginDetailViewModel @Inject constructor(
         block: suspend (AstrApi) -> Unit,
     ) {
         if (_state.value.busy) return
-        viewModelScope.launch {
+        viewModelScope.launchApi(
+            onError = { failure ->
+                _state.update { it.copy(busy = false, error = failure.displayMessage("操作失败")) }
+            },
+        ) {
             _state.update { it.copy(busy = true, message = null, error = null) }
-            val api = ActiveConnection.api(store, http) ?: return@launch
-            try {
-                block(api)
-                _state.update { it.copy(busy = false, message = okMessage) }
-                load(pluginId)
-            } catch (e: AstrException) {
-                _state.update { it.copy(busy = false, error = e.message ?: "操作失败") }
-            }
+            block(requireApi())
+            _state.update { it.copy(busy = false, message = okMessage) }
+            load(pluginId)
         }
     }
 }
 
 @HiltViewModel
 class PluginDocViewModel @Inject constructor(
-    private val store: ProfileStore,
-    private val http: OkHttpClient,
-) : ViewModel() {
+    store: ProfileStore,
+    http: OkHttpClient,
+) : ConnectionAwareViewModel(store, http) {
 
     data class UiState(
         val loading: Boolean = true,
@@ -98,13 +101,13 @@ class PluginDocViewModel @Inject constructor(
 
     fun load(pluginId: String) {
         viewModelScope.launch {
-            val api = ActiveConnection.api(store, http) ?: run {
-                _state.update { it.copy(loading = false, error = "还没有可用的连接") }
+            val api = apiCall { requireApi() }.getOrElse { failure ->
+                _state.update { it.copy(loading = false, error = failure.displayMessage("读取失败")) }
                 return@launch
             }
 
-            val readmeResult = runCatching { api.pluginReadme(pluginId) }
-            val changelogResult = runCatching { api.pluginChangelog(pluginId) }
+            val readmeResult = apiCall { api.pluginReadme(pluginId) }
+            val changelogResult = apiCall { api.pluginChangelog(pluginId) }
 
             _state.update {
                 it.copy(

@@ -12,7 +12,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.clickable
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
@@ -29,9 +28,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.lingyun.astrbot.remote.core.api.CommandItem
+import app.lingyun.astrbot.remote.ui.common.RetryRow
+import app.lingyun.astrbot.remote.ui.theme.AstrDivider
+import app.lingyun.astrbot.remote.ui.theme.AstrLine
 
 @Composable
 fun CommandsScreen(viewModel: CommandsViewModel = hiltViewModel()) {
@@ -94,7 +97,7 @@ fun CommandsScreen(viewModel: CommandsViewModel = hiltViewModel()) {
                 modifier = Modifier.fillMaxWidth(),
             )
             Spacer(Modifier.height(10.dp))
-            HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.45f))
+            AstrDivider()
         }
 
         state.message?.let { message ->
@@ -106,7 +109,7 @@ fun CommandsScreen(viewModel: CommandsViewModel = hiltViewModel()) {
         state.error?.let { message ->
             item {
                 Spacer(Modifier.height(10.dp))
-                Text(message, color = colors.error, style = MaterialTheme.typography.bodyMedium)
+                RetryRow(message = message, onRetry = { viewModel.refresh() })
             }
         }
 
@@ -142,6 +145,7 @@ fun CommandsScreen(viewModel: CommandsViewModel = hiltViewModel()) {
     if (editor.open) {
         AlertDialog(
             onDismissRequest = { viewModel.closeEditor() },
+            properties = DialogProperties(dismissOnClickOutside = false),
             title = { Text(editor.item?.handler ?: "编辑命令") },
             text = {
                 Column {
@@ -259,6 +263,6 @@ private fun CommandRow(
             }
             Switch(checked = item.enabled, onCheckedChange = onToggle, enabled = !busy)
         }
-        HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.3f))
+        AstrDivider(AstrLine.FAINT)
     }
 }

@@ -21,7 +21,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
@@ -42,11 +41,14 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.lingyun.astrbot.remote.core.api.JsonTree
 import app.lingyun.astrbot.remote.ui.common.displayName
 import app.lingyun.astrbot.remote.ui.common.readUriBytes
+import app.lingyun.astrbot.remote.ui.theme.AstrDivider
+import app.lingyun.astrbot.remote.ui.theme.AstrLine
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -453,6 +455,7 @@ internal fun DictField(
         var rows by remember { mutableStateOf(DictEntries.from(value)) }
         AlertDialog(
             onDismissRequest = { open = false },
+            properties = DialogProperties(dismissOnClickOutside = false),
             title = { Text(spec.title, fontSize = 16.sp) },
             text = {
                 Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
@@ -545,6 +548,7 @@ internal fun TemplateListField(
 
         AlertDialog(
             onDismissRequest = { open = false },
+            properties = DialogProperties(dismissOnClickOutside = false),
             title = { Text(spec.title, fontSize = 16.sp) },
             text = {
                 Column(Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState())) {
@@ -618,7 +622,7 @@ internal fun TemplateListField(
                                     commit(items.filterIndexed { i, _ -> i != index })
                                 }) { Text("删除", fontSize = 11.sp, color = colors.error) }
                             }
-                            HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.35f))
+                            AstrDivider(AstrLine.FAINT)
                         }
                         if (items.isEmpty()) {
                             Text("还没有条目。", fontSize = 12.sp, color = colors.onSurfaceVariant)

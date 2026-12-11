@@ -1,11 +1,13 @@
 package app.lingyun.astrbot.remote.ui.sessions
 
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.lingyun.astrbot.remote.core.api.SessionGroup
 import app.lingyun.astrbot.remote.core.api.SessionRuleItem
-import app.lingyun.astrbot.remote.core.conn.ActiveConnection
 import app.lingyun.astrbot.remote.core.profile.ProfileStore
+import app.lingyun.astrbot.remote.ui.common.ConnectionAwareViewModel
+import app.lingyun.astrbot.remote.ui.common.apiCall
+import app.lingyun.astrbot.remote.ui.common.displayMessage
+import app.lingyun.astrbot.remote.ui.common.launchApi
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -20,9 +22,9 @@ import javax.inject.Inject
  */
 @HiltViewModel
 class SessionsViewModel @Inject constructor(
-    private val store: ProfileStore,
-    private val http: OkHttpClient,
-) : ViewModel() {
+    store: ProfileStore,
+    http: OkHttpClient,
+) : ConnectionAwareViewModel(store, http) {
 
     data class UiState(
         val rules: List<SessionRuleItem> = emptyList(),
@@ -40,14 +42,13 @@ class SessionsViewModel @Inject constructor(
 
     fun refresh() {
         viewModelScope.launch {
-            val api = ActiveConnection.api(store, http)
-            if (api == null) {
-                _state.update { it.copy(loading = false, error = "还没有可用的连接") }
+            val api = apiCall { requireApi() }.getOrElse { failure ->
+                _state.update { it.copy(loading = false, error = failure.displayMessage("读取规则失败")) }
                 return@launch
             }
             _state.update { it.copy(loading = true, error = null) }
-            val rulesResult = runCatching { api.sessionRules() }
-            val groupsResult = runCatching { api.sessionGroups() }
+            val rulesResult = apiCall { api.sessionRules() }
+            val groupsResult = apiCall { api.sessionGroups() }
             val rules = rulesResult.getOrNull()
             if (rules == null) {
                 _state.update {
@@ -73,27 +74,22 @@ class SessionsViewModel @Inject constructor(
         val key = "${item.umo}:${ruleKey.orEmpty()}"
         if (_state.value.busy != null) return
         _state.update { it.copy(busy = key, error = null) }
-        viewModelScope.launch {
-            val api = ActiveConnection.api(store, http)
-            if (api == null) {
-                _state.update { it.copy(busy = null, error = "还没有可用的连接") }
-                return@launch
+        viewModelScope.launchApi(
+            onError = { failure ->
+                _state.update { it.copy(busy = null, error = failure.displayMessage("删除失败")) }
+            },
+        ) {
+            requireApi().deleteSessionRule(item.umo, ruleKey)
+            _state.update {
+                it.copy(
+                    busy = null,
+                    message = when (ruleKey) {
+                        "config_binding" -> "已解绑 ${item.title}"
+                        else -> "已清除 ${item.title} 的覆盖"
+                    },
+                )
             }
-            try {
-                api.deleteSessionRule(item.umo, ruleKey)
-                _state.update {
-                    it.copy(
-                        busy = null,
-                        message = when (ruleKey) {
-                            "config_binding" -> "已解绑 ${item.title}"
-                            else -> "已清除 ${item.title} 的覆盖"
-                        },
-                    )
-                }
-                refresh()
-            } catch (e: Exception) {
-                _state.update { it.copy(busy = null, error = e.message ?: "删除失败") }
-            }
+            refresh()
         }
     }
 
@@ -110,44 +106,34 @@ class SessionsViewModel @Inject constructor(
             return
         }
         _state.update { it.copy(busy = "create-group", error = null) }
-        viewModelScope.launch {
-            val api = ActiveConnection.api(store, http)
-            if (api == null) {
-                _state.update { it.copy(busy = null, error = "还没有可用的连接") }
-                return@launch
+        viewModelScope.launchApi(
+            onError = { failure ->
+                _state.update { it.copy(busy = null, error = failure.displayMessage("创建分组失败")) }
+            },
+        ) {
+            requireApi().createSessionGroup(name)
+            _state.update {
+                it.copy(busy = null, creatingGroup = false, message = "已创建分组 $name")
             }
-            try {
-                api.createSessionGroup(name)
-                _state.update {
-                    it.copy(busy = null, creatingGroup = false, message = "已创建分组 $name")
-                }
-                refresh()
-            } catch (e: Exception) {
-                _state.update { it.copy(busy = null, error = e.message ?: "创建分组失败") }
-            }
+            refresh()
         }
     }
 
     fun deleteGroup(group: SessionGroup) {
         if (_state.value.busy != null) return
         _state.update { it.copy(busy = group.id, error = null) }
-        viewModelScope.launch {
-            val api = ActiveConnection.api(store, http)
-            if (api == null) {
-                _state.update { it.copy(busy = null, error = "还没有可用的连接") }
-                return@launch
-            }
-            try {
-                api.deleteSessionGroup(group.id)
-                _state.update {
-                    it.copy(
-                        busy = null,
-                        message = "已删除分组 ${group.title}",
-                        groups = it.groups.filterNot { g -> g.id == group.id },
-                    )
-                }
-            } catch (e: Exception) {
-                _state.update { it.copy(busy = null, error = e.message ?: "删除分组失败") }
+        viewModelScope.launchApi(
+            onError = { failure ->
+                _state.update { it.copy(busy = null, error = failure.displayMessage("删除分组失败")) }
+            },
+        ) {
+            requireApi().deleteSessionGroup(group.id)
+            _state.update {
+                it.copy(
+                    busy = null,
+                    message = "已删除分组 ${group.title}",
+                    groups = it.groups.filterNot { g -> g.id == group.id },
+                )
             }
         }
     }

@@ -3,7 +3,6 @@ package app.lingyun.astrbot.remote.ui.chat
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -18,7 +17,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -42,9 +40,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.lingyun.astrbot.remote.ui.common.LockedCard
+import app.lingyun.astrbot.remote.ui.common.RetryRow
 import app.lingyun.astrbot.remote.ui.common.readUriBytes
+import app.lingyun.astrbot.remote.ui.theme.AstrDivider
+import app.lingyun.astrbot.remote.ui.theme.AstrLine
 import kotlinx.coroutines.launch
 
 @Composable
@@ -110,16 +113,20 @@ fun ChatScreen(
                 color = colors.onSurfaceVariant,
             )
             Spacer(Modifier.height(14.dp))
-            HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.45f))
+            AstrDivider()
         }
 
         when {
-            state.locked -> LockedCard(onOpenConnections)
+            state.locked -> LockedCard(
+                title = "聊天需要管理员会话。",
+                hint = "会话历史按创建者隔离，API Key 的身份是 api_key:<id>，读不到你自己的会话。去连接页登录管理员账号即可。",
+                modifier = Modifier.padding(horizontal = 20.dp),
+                onOpenConnections = onOpenConnections,
+            )
 
-            state.error != null -> Text(
-                text = state.error ?: "",
-                style = MaterialTheme.typography.bodyMedium,
-                color = colors.error,
+            state.error != null -> RetryRow(
+                message = state.error ?: "",
+                onRetry = { viewModel.refresh() },
                 modifier = Modifier.padding(horizontal = 20.dp),
             )
 
@@ -375,6 +382,7 @@ fun ChatScreen(
         var name by remember(session.id) { mutableStateOf(session.displayName.orEmpty()) }
         AlertDialog(
             onDismissRequest = { renaming = null },
+            properties = DialogProperties(dismissOnClickOutside = false),
             title = { Text("重命名会话") },
             text = {
                 OutlinedTextField(
@@ -522,7 +530,7 @@ private fun MessageRow(
             }
         }
         Spacer(Modifier.height(8.dp))
-        HorizontalDivider(thickness = 1.dp, color = colors.outline.copy(alpha = 0.25f))
+        AstrDivider(AstrLine.FAINT)
     }
 }
 
@@ -565,35 +573,5 @@ private fun RemoteImage(
             fontFamily = FontFamily.Monospace,
             color = colors.onSurfaceVariant,
         )
-    }
-}
-
-@Composable
-private fun LockedCard(onOpenConnections: () -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    Column(
-        modifier = Modifier
-            .padding(horizontal = 20.dp)
-            .fillMaxWidth()
-            .border(1.dp, colors.outline.copy(alpha = 0.6f))
-            .padding(18.dp),
-    ) {
-        Text("LOCKED", fontSize = 10.sp, letterSpacing = 1.6.sp, fontFamily = FontFamily.Monospace, color = colors.error)
-        Spacer(Modifier.height(8.dp))
-        Text(
-            text = "聊天需要管理员会话。",
-            style = MaterialTheme.typography.bodyMedium,
-            color = colors.onBackground,
-        )
-        Spacer(Modifier.height(6.dp))
-        Text(
-            text = "会话历史按创建者隔离，API Key 的身份是 api_key:<id>，读不到你自己的会话。去连接页登录管理员账号即可。",
-            style = MaterialTheme.typography.bodySmall,
-            color = colors.onSurfaceVariant,
-        )
-        Spacer(Modifier.height(6.dp))
-        TextButton(onClick = onOpenConnections) {
-            Text("去连接页", fontSize = 12.sp)
-        }
     }
 }

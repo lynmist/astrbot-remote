@@ -1,7 +1,6 @@
 package app.lingyun.astrbot.remote.ui.logs
 
 import android.content.Context
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.lingyun.astrbot.remote.core.api.LogEntry
 import app.lingyun.astrbot.remote.core.conn.ActiveConnection
@@ -11,6 +10,10 @@ import app.lingyun.astrbot.remote.core.net.FileDownloader
 import app.lingyun.astrbot.remote.core.net.PinnedTls
 import app.lingyun.astrbot.remote.core.net.SseClient
 import app.lingyun.astrbot.remote.core.profile.ProfileStore
+import app.lingyun.astrbot.remote.ui.common.ConnectionAwareViewModel
+import app.lingyun.astrbot.remote.ui.common.apiCall
+import app.lingyun.astrbot.remote.ui.common.displayMessage
+import app.lingyun.astrbot.remote.ui.common.launchApi
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Job
@@ -30,10 +33,10 @@ import javax.inject.Inject
  */
 @HiltViewModel
 class LogsViewModel @Inject constructor(
-    private val store: ProfileStore,
-    private val http: OkHttpClient,
+    store: ProfileStore,
+    http: OkHttpClient,
     @ApplicationContext private val context: Context,
-) : ViewModel() {
+) : ConnectionAwareViewModel(store, http) {
 
     data class UiState(
         val entries: List<LogEntry> = emptyList(),
@@ -59,21 +62,16 @@ class LogsViewModel @Inject constructor(
         viewModelScope.launch {
             pending.clear()
             _state.update { it.copy(loading = true, error = null) }
-            val api = ActiveConnection.api(store, http)
-            if (api == null) {
-                _state.update { it.copy(loading = false, error = "还没有可用的连接") }
-                return@launch
-            }
-            val result = runCatching { api.logHistory() }
-            val logs = result.getOrNull()
-            if (logs == null) {
-                _state.update {
-                    it.copy(loading = false, error = result.exceptionOrNull()?.message ?: "读取日志失败")
-                }
-                return@launch
-            }
-            _state.update {
-                it.copy(entries = logs.takeLast(MAX_LINES), loading = false, error = null)
+            val loaded = apiCall { requireApi().logHistory() }
+            _state.update { current ->
+                loaded.fold(
+                    onSuccess = { logs ->
+                        current.copy(entries = logs.takeLast(MAX_LINES), loading = false, error = null)
+                    },
+                    onFailure = { failure ->
+                        current.copy(loading = false, error = failure.displayMessage("读取日志失败"))
+                    },
+                )
             }
         }
     }
@@ -119,8 +117,11 @@ class LogsViewModel @Inject constructor(
 
     fun refreshTraceSettings() {
         viewModelScope.launch {
-            val api = ActiveConnection.api(store, http) ?: return@launch
-            val enabled = runCatching { api.traceSettings() }.getOrNull() ?: return@launch
+            val api = apiCall { requireApi() }.getOrElse { failure ->
+                _state.update { it.copy(error = failure.displayMessage("读取失败")) }
+                return@launch
+            }
+            val enabled = apiCall { api.traceSettings() }.getOrNull() ?: return@launch
             _state.update { it.copy(traceEnabled = enabled) }
         }
     }
@@ -130,18 +131,13 @@ class LogsViewModel @Inject constructor(
         if (_state.value.traceBusy) return
         val target = !current
         _state.update { it.copy(traceBusy = true) }
-        viewModelScope.launch {
-            val api = ActiveConnection.api(store, http)
-            if (api == null) {
-                _state.update { it.copy(traceBusy = false, error = "还没有可用的连接") }
-                return@launch
-            }
-            try {
-                api.setTraceEnabled(target)
-                _state.update { it.copy(traceBusy = false, traceEnabled = target) }
-            } catch (e: Exception) {
-                _state.update { it.copy(traceBusy = false, error = e.message ?: "切换失败") }
-            }
+        viewModelScope.launchApi(
+            onError = { failure ->
+                _state.update { it.copy(traceBusy = false, error = failure.displayMessage("切换失败")) }
+            },
+        ) {
+            requireApi().setTraceEnabled(target)
+            _state.update { it.copy(traceBusy = false, traceEnabled = target) }
         }
     }
 

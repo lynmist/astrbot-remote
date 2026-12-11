@@ -1,10 +1,11 @@
 package app.lingyun.astrbot.remote.ui.traces
 
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.lingyun.astrbot.remote.core.api.JsonTree
-import app.lingyun.astrbot.remote.core.conn.ActiveConnection
 import app.lingyun.astrbot.remote.core.profile.ProfileStore
+import app.lingyun.astrbot.remote.ui.common.ConnectionAwareViewModel
+import app.lingyun.astrbot.remote.ui.common.apiCall
+import app.lingyun.astrbot.remote.ui.common.displayMessage
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -24,9 +25,9 @@ import javax.inject.Inject
  */
 @HiltViewModel
 class TracesViewModel @Inject constructor(
-    private val store: ProfileStore,
-    private val http: OkHttpClient,
-) : ViewModel() {
+    store: ProfileStore,
+    http: OkHttpClient,
+) : ConnectionAwareViewModel(store, http) {
 
     data class TraceRow(
         val id: String,
@@ -61,19 +62,14 @@ class TracesViewModel @Inject constructor(
 
     fun refresh() {
         viewModelScope.launch {
-            val api = ActiveConnection.api(store, http)
-            if (api == null) {
-                _state.update { it.copy(loading = false, error = "还没有可用的连接") }
+            val api = apiCall { requireApi() }.getOrElse { failure ->
+                _state.update { it.copy(loading = false, error = failure.displayMessage("读取调用链失败")) }
                 return@launch
             }
             _state.update { it.copy(loading = true, error = null) }
             val current = _state.value
-            val result = runCatching { api.traces(current.query, current.errorsOnly) }
-            val payload = result.getOrNull()
-            if (payload == null) {
-                _state.update {
-                    it.copy(loading = false, error = result.exceptionOrNull()?.message ?: "读取调用链失败")
-                }
+            val payload = apiCall { api.traces(current.query, current.errorsOnly) }.getOrElse { failure ->
+                _state.update { it.copy(loading = false, error = failure.displayMessage("读取调用链失败")) }
                 return@launch
             }
             _state.update {

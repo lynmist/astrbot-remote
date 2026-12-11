@@ -14,6 +14,12 @@ val AstrTypography = Typography(
         lineHeight = 34.sp,
         letterSpacing = (-0.4).sp,
     ),
+    headlineMedium = TextStyle(
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 24.sp,
+        lineHeight = 30.sp,
+        letterSpacing = (-0.2).sp,
+    ),
     titleLarge = TextStyle(
         fontWeight = FontWeight.SemiBold,
         fontSize = 20.sp,
@@ -27,6 +33,10 @@ val AstrTypography = Typography(
     bodyMedium = TextStyle(
         fontSize = 13.sp,
         lineHeight = 20.sp,
+    ),
+    bodySmall = TextStyle(
+        fontSize = 12.sp,
+        lineHeight = 18.sp,
     ),
     labelSmall = TextStyle(
         fontFamily = FontFamily.Monospace,
