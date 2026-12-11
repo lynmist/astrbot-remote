@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.net.http.SslError
 import android.webkit.JavascriptInterface
 import android.webkit.SslErrorHandler
+import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
@@ -102,6 +103,11 @@ internal fun PluginPageWebView(
 
     DisposableEffect(webView) {
         webView.addJavascriptInterface(PluginPageBridge(session), BRIDGE_NAME)
+        webView.webChromeClient = object : WebChromeClient() {
+            override fun onProgressChanged(view: WebView, newProgress: Int) {
+                progress = newProgress.toFloat()
+            }
+        }
         webView.webViewClient = object : WebViewClient() {
             override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
                 progress = 0f
@@ -114,10 +120,6 @@ internal fun PluginPageWebView(
                     null,
                 )
                 progress = 100f
-            }
-
-            override fun onProgressChanged(view: WebView, newProgress: Int) {
-                progress = newProgress.toFloat()
             }
 
             override fun onReceivedError(
