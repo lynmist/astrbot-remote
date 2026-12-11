@@ -7,6 +7,7 @@ import okio.BufferedSource
 import okio.Source
 import okio.Timeout
 import okio.buffer
+import okio.source
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows

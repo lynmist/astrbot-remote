@@ -1,6 +1,6 @@
 # M4–M6 缺口清单
 
-截至 2026-12-10，对应提交 `9e29b4e`。M1–M3 的完成情况与已知边界见 `docs/m1-m3-gaps.md`；
+截至 2026-12-11。M1–M3 的完成情况与已知边界见 `docs/m1-m3-gaps.md`；
 插件配置字段与 Neo 技能的行为见 `docs/plugin-config-and-neo.md`；
 已完成能力以 `android/README.md` 的路线为准，本文只写「还没做 / 有坑 / 下次从哪接」。
 
@@ -74,7 +74,7 @@
 - 通知：新消息、长任务完成、定时任务失败。需要 `POST_NOTIFICATIONS` 权限和前台服务/WorkManager 轮询，别用常驻 WebSocket。
 - 签名与发布：release keystore、`versionCode` 递增策略、GitHub Release 上传 APK + 变更说明。当前 release APK 由 CI 缓存的 debug keystore 签名，缓存一丢签名就变，装上去不能覆盖升级。
 
-## 跨模块工程债（2026-12-10 现状）
+## 跨模块工程债（2026-12-11 现状）
 
 已完成：
 
@@ -83,16 +83,19 @@
 - 管理页 01–20 收敛为 `ManageEntry` 单一来源：序号/标题/副标题/路由集中维护，页眉统一 `MANAGE / NN`，`isSubPage` 改为「不在四个顶层路由里」。
 - 关于页的更新检查搬到 `core/update/UpdateChecker`（复用注入的 OkHttp + 序列化，base URL 可注入，有单测），界面由 `AboutViewModel` 驱动；移除两个未接线的开关与假的「清理缓存」。
 - 列表页进入改为 `LoadOnce`（30 秒 TTL）：详情返回/tab 切换不再每次都重新请求，手动「刷新」仍然直接请求。
-- 人格提示词、新建人格、插件源、备份重命名这几处长文本表单改用 `rememberSaveable`，并禁止点外部误关。
-- 核心网络与解析有单测：HTTP 错误映射、ProviderConfigs、Market i18n、人格文件夹树、JsonTree、UrlCodec、Skills 文件契约、Neo 候选/发布与删除、插件配置字段（dict/template_list/file）、设备信任 cookie。
+- **ViewModel 骨架统一**：`ui/common/ConnectionAwareViewModel` 提供 `requireApi()` / `apiOrNull()`，`ui/common/ApiRunner.kt` 提供 `apiCall` / `launchApi` / `displayMessage` / `isPermissionDenied`，32 个 ViewModel 全部收编。协程取消原样抛出，不再被 `catch (Exception)` / `runCatching` 当成业务失败；401/403 统一走「被锁」而不是红字。
+- **HTTP 可取消**：`AstrClient` 改成 enqueue + `suspendCancellableCoroutine`，协程取消会真的 `call.cancel()`，离开页面不用等满 `readTimeout`。新增 `AstrException.NoConnection` + `ActiveConnection.requireApi()`，统一「还没有可用的连接」。SSE 仍按行 `ensureActive()`（服务端有心跳）。
+- **视觉 token**：`AstrDivider` + `AstrLine.STRONG/FAINT` 替掉 68 处分隔线 alpha 字面量；五份 `LockedCard` 合成 `ui/common/StateViews.kt` 一份；补上 `bodySmall` / `headlineMedium`。
+- **表单草稿**：连接编辑的草稿进 `ConnectionsViewModel`（旋转/分屏不丢输入，密码与 Key 不进 saved state）；Cron / API Key 表单本来就在 VM；人格提示词、新建人格、插件源、备份重命名用 `rememberSaveable`；带输入框的 19 个弹窗禁点外部关闭。
+- **错误重试**：列表/详情页的错误行统一成 `RetryRow(message, onRetry)`，断网或超时原地重试，不用回页眉找刷新。
+- 核心网络与解析有单测：HTTP 错误映射与请求取消、SSE 心跳与鉴权映射、下载 `.part` 原子落盘与文件名逃逸、ProviderConfigs、Market i18n、人格文件夹树、JsonTree、UrlCodec、Skills 文件契约、Neo 候选/发布与删除、插件配置字段（dict/template_list/file）、设备信任 cookie、API 调用封装对取消的处理。
 
 仍欠：
 
-- **ViewModel 骨架重复**：十多个 ViewModel 复制同一套 load/refresh/error/locked 代码，且 `catch (Exception)` 会吞协程取消；应抽 `ConnectionAwareViewModel` / `runApi`。
-- **表单草稿**：连接编辑、Cron、API Key 等表单仍是普通 `remember`，旋转会丢；表单对话框默认允许点外部关闭（已处理人格/插件源/备份）。
-- **视觉 token**：`LockedCard` 有 6 个变体、分割线有 7 种 alpha 字面量；`bodySmall` / `headlineMedium` 未定义，走 Material 默认值。
-- **无离线缓存/重试/分页**：断网就是空列表 + 一行错误；列表没有下拉刷新；长列表一次拉完。
-- **测试盲区**：ViewModel 状态机、SSE 生命周期、下载完整性没有测试。
+- **分页**：对话记录、日志、会话列表仍一次拉一页。服务端已有 `page` / `has_more`，但要做列表尾部加载与去重，属于 M4 深度的一部分，不是纯重构。
+- **离线缓存**：断网时只有「错误 + 重试」，没有上一次的数据。要先定缓存层（DataStore / 文件 + 过期策略）和哪些页面值得缓存。
+- **下拉刷新**：每个列表页眉已有「刷新」、错误行也有「重试」；没有为了手势再给 18 个页面各包一层 Material3 实验性的 `PullToRefreshBox`。
+- **测试盲区**：ViewModel 状态机仍靠类型系统与编译期检查；SSE 只测了协议解析与鉴权映射，没有测真实长连接的断线重连时序。
 
 ## 明确不做（已知边界）
 
@@ -118,7 +121,7 @@
 ## 建议顺序
 
 1. **M4 深度**：历史分页 → 编辑已发消息 / 重新生成 → 线程 → 项目。
-2. **工程债**：管理页 `ManageEntry` 注册表 → 页面加载 TTL / 下拉刷新 → `ConnectionAwareViewModel` → 表单草稿与视觉 token。
-3. **M6**：插件 WebView（含交互卡片）→ 通知。
-4. **发布**：正式签名 + 首个 GitHub Release（用户暂缓，但这是覆盖升级的前置）。
+2. **M6**：插件 WebView（含交互卡片）→ 通知。
+3. **发布**：正式签名 + 首个 GitHub Release（用户暂缓，但这是覆盖升级的前置）。
+4. **工程债剩余**（按需，不挡功能）：列表分页、离线缓存、ViewModel / SSE 断线时序测试。
 5. 更新页：继续暂缓。

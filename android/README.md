@@ -23,6 +23,7 @@ android/
       MainActivity.kt
       AstrBotRemoteApp.kt
       ui/AstrBotApp.kt       4 个 tab 的导航壳
+      ui/common/             连接感知 ViewModel 底座、API 调用封装、列表 TTL、共享状态视图
       ui/theme/              endfield 令牌与字体
       core/net/              base URL、凭据、HTTP 出口、错误映射、SSE / 文件传输
       core/api/              端点门面（AstrApi）+ 按域拆分的 *Api 接口与 DTO
@@ -50,7 +51,8 @@ cd android
 gradle :app:testDebugUnitTest
 ```
 
-- `core/net`：地址归一化（裸 IP 补 `http://`、保留反代子路径、剥掉多余的 `/api/v1`）、凭据头、HTTP 失败映射（401 / 403 / 5xx / 200 + `status:error` / 坏 JSON / 连接被拒），全部用 MockWebServer 起真 HTTP。
+- `core/net`：地址归一化（裸 IP 补 `http://`、保留反代子路径、剥掉多余的 `/api/v1`）、凭据头、HTTP 失败映射（401 / 403 / 5xx / 200 + `status:error` / 坏 JSON / 连接被拒）、协程取消真的取消 OkHttp 调用、SSE 心跳与鉴权映射、下载 `.part` 原子落盘与文件名逃逸，全部用 MockWebServer 起真 HTTP。
+- `ui/common`：`ApiRunner` 的取消透传与 401/403 分类、列表加载门的 30 秒窗口；`ManageEntry` 的序号/路由唯一性。
 - `core/api`：按 AstrBot 4.30.3 的真实返回结构校验 `plugins`（裸数组、`display_name`、`online_version`、失败插件的 `error`）、`bots/stats`、`stats/version`、`stats/start-time`；`ProviderConfigs`（模型条目 id/字段合并）、`MarketParser`（分类与插件 i18n）、人格文件夹树 / `sort_order`、`JsonTree`（深路径写入不丢兄弟键）。
 - `core/profile`：整份连接列表用 Keystore AES-GCM 加密后落盘，测试断言密文里搜不到 Key；坏密文降级成空列表而不是崩。
 - `core/auth`：登录拿 `token` 与 `astrbot_dashboard_jwt` cookie；密码错和需要 TOTP 都落到 401。
