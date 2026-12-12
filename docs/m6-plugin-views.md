@@ -78,7 +78,9 @@ App 不重载 WebView，而是调用宿主脚本的 `__astrbotPushContext` 推�
 - `GET /chat/workbench/views` 列出所有 `target=chat_workbench_with_launcher` 的插件视图（插件名、标题、描述）。
 - 点开走 `GET /chat/workbench/views/{plugin}/{view}` 拿 `content_path` + 插件上下文，加载方式和独立插件页一样（路径令牌 + bridge SDK）。
 - context 里 `target=chat_workbench_with_launcher`、`sessionId` 是打开时的聊天会话 id；页面可以用 `chat.fill(text)` / `chat.send(text)`。
-- App 用 App 级 `ChatBridge`（`SharedFlow`）把工作台页面的命令送回聊天 ViewModel：`fill` 写草稿，`send` 写草稿并立即发送；返回 `{sessionId}`。会话 id 不匹配时会返回错误，避免把消息发到别的会话。
+- App 用 App 级 `ChatBridge`（`SharedFlow`）把工作台页面的命令送回聊天 ViewModel：`fill` 追加到草稿
+  （不自动聚焦输入框），`send` 只发这段文字并把原来的草稿/引用/附件还回去；返回 `{sessionId}`。
+  会话 id 不匹配时会返回错误，避免把消息发到别的会话。
 - 工作台页面同样支持 api/SSE/上传下载；`view.action` 不适用于工作台（没有卡片快照）。
 
 ## 交互卡片（初步）

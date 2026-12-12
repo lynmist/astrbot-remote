@@ -112,11 +112,17 @@ class ChatViewModel @Inject constructor(
         viewModelScope.launch {
             chatBridge.commands.collect { command ->
                 when (command) {
-                    is ChatBridge.Command.Fill -> _state.update { it.copy(draft = command.text) }
-                    is ChatBridge.Command.Send -> {
-                        _state.update { it.copy(draft = command.text) }
-                        send()
+                    is ChatBridge.Command.Fill -> _state.update { current ->
+                        current.copy(
+                            draft = if (current.draft.isBlank()) {
+                                command.text
+                            } else {
+                                current.draft + command.text
+                            },
+                        )
                     }
+
+                    is ChatBridge.Command.Send -> sendFromBridge(command.text)
                 }
             }
         }
@@ -290,6 +296,20 @@ class ChatViewModel @Inject constructor(
 
     fun clearAttachment() {
         _state.update { it.copy(attachment = null) }
+    }
+
+    /**
+     * 工作台的 `chat.send`：只发这段文字，发完把原来的草稿、引用、附件还回去。
+     * 官方语义是「保留原草稿与附件」，不把它们一起发出去。
+     */
+    fun sendFromBridge(text: String) {
+        if (_state.value.sending) return
+        val savedDraft = _state.value.draft
+        val savedQuote = _state.value.quote
+        val savedAttachment = _state.value.attachment
+        _state.update { it.copy(draft = text, quote = null, attachment = null) }
+        send()
+        _state.update { it.copy(draft = savedDraft, quote = savedQuote, attachment = savedAttachment) }
     }
 
     fun send() {
