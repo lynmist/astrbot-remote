@@ -10,6 +10,11 @@ on:
         description: "Release tag, e.g. v0.1.0"
         required: true
         type: string
+      dry_run:
+        description: "Build and verify only; do not create a GitHub Release"
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -86,7 +91,15 @@ jobs:
           cp android/app/build/outputs/apk/release/*.apk \
             "release-assets/astrbot-remote-${VERSION_NAME}.apk"
 
+      - name: Upload signed APK for dry run
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: astrbot-remote-signed-dry-run
+          path: release-assets/*.apk
+
       - name: Create GitHub Release
+        if: ${{ github.event_name != 'workflow_dispatch' || !inputs.dry_run }}
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ env.RELEASE_TAG }}
