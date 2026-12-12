@@ -36,13 +36,14 @@ WebUI 用 iframe + bridge 打开；App 这边用 WebView + 自建宿主做同一
 App 直接把宿主 JS 注入页面本身（页面里 `window.parent === window`，bridge 的 postMessage 会回到自己），
 所以不需要额外的 wrapper HTML，也不依赖 WebView 自己去访问插件接口。
 
-已支持：`api:get`、`api:post`、`sse:subscribe` / `sse:unsubscribe`。原生桥在 Kotlin 侧重新拼
+已支持：`api:get`、`api:post`、`sse:subscribe` / `sse:unsubscribe`、`files:upload`。原生桥在 Kotlin 侧重新拼
 `/plugins/extensions/...`、带当前连接的凭据头和 pinned client 同步执行；SSE 用单独的 OkHttp 流
 （`readTimeout(0)` / `callTimeout(0)`）逐块解析 `event:` / `data:` / `id:`，按官方宿主的
-`sse_message` / `sse_state` 协议推回页面，页面跳转或销毁时统一 cancel。
+`sse_message` / `sse_state` 协议推回页面，页面跳转或销毁时统一 cancel。上传把页面读出的 base64
+转成 multipart `file` 字段，上限 16 MB。
 
-未支持（返回 `UNSUPPORTED_CAPABILITY`）：`files:upload`、`files:download`、`chat:fill` / `chat:send`
-（工作台专用）、`view.action`（消息卡片专用）。
+未支持（返回 `UNSUPPORTED_CAPABILITY`）：`files:download`、`chat:fill` / `chat:send`（工作台专用）、
+`view.action`（消息卡片专用）。
 
 ## 主题与语言（按 AstrBot 规范）
 
@@ -76,5 +77,6 @@ App 不重载 WebView，而是调用宿主脚本的 `__astrbotPushContext` 推�
    路径，按 baseUrl 重拼后用 OkHttp 取回（根路径部署不拦，WebView 直连）。
 2. **bridge 注入时机**：宿主在 `onPageFinished` 注入，bridge 的初始 `ready` 可能已经发过；宿主注入后
    主动补一次 `context`，`bridge.ready()` 因此仍能 resolve。插件按文档 `await bridge.ready()` 再调接口即可。
-4. **上传 / 下载**：需要把文件字节通过 JS bridge 转 base64（上传）或反向生成本地 Blob（下载），留给下一轮。
+4. **下载**：需要把字节回传给页面再触发 Blob 下载（WebView 里没有浏览器下载 UI），或直接写进系统下载目录，
+   留给下一轮；上传已接。
 5. **交互卡片**：见上一条，独立 WebView 之外还需要聊天消息渲染与 action 通道。

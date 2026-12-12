@@ -59,6 +59,8 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 import okhttp3.HttpUrl
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
+import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.IOException
@@ -332,23 +334,39 @@ internal class PluginPageBridge(
             }
             .build()
 
-        session.http.newCall(httpRequest).execute().use { response ->
-            val text = response.body?.string().orEmpty()
-            val element = runCatching { AstrClient.json.parseToJsonElement(text) }.getOrNull()
-            val envelope = element as? JsonObject
-            val status = (envelope?.get("status") as? JsonPrimitive)?.contentOrNull
-            if (!response.isSuccessful || status == "error") {
-                val message = (envelope?.get("message") as? JsonPrimitive)?.contentOrNull
-                    ?: "插件接口 HTTP ${response.code}"
-                errorJson(message)
-            } else {
-                // 官方宿主的行为：有非 null data 就 unwrap，否则返回整份响应。
-                val data = envelope?.get("data")
-                okJson(if (data != null && data !is JsonNull) data else element)
-            }
-        }
+        executeJson(session.http, httpRequest)
     } catch (error: Exception) {
         errorJson(error.message ?: "插件接口请求失败")
+    }
+
+    /** 插件页的文件上传：页面把 File 读成 base64，原生转 multipart 再发。 */
+    @JavascriptInterface
+    fun upload(endpoint: String, fileName: String, fileType: String, base64: String): String {
+        return try {
+            val bytes = android.util.Base64.decode(base64, android.util.Base64.DEFAULT)
+            if (bytes.size > MAX_UPLOAD_BYTES) {
+                errorJson("文件超过 ${MAX_UPLOAD_BYTES / 1024 / 1024} MB 上限")
+            } else {
+                val url = resolveEndpoint(endpoint, "{}")
+                val mediaType = fileType.takeIf { it.isNotBlank() }?.toMediaTypeOrNull()
+                    ?: "application/octet-stream".toMediaType()
+                val form = okhttp3.MultipartBody.Builder()
+                    .setType(okhttp3.MultipartBody.FORM)
+                    .addFormDataPart("file", fileName.ifBlank { "upload.bin" }, bytes.toRequestBody(mediaType))
+                    .build()
+                val request = Request.Builder()
+                    .url(url)
+                    .apply { session.headers.forEach { (name, value) -> header(name, value) } }
+                    .post(form)
+                    .build()
+                val uploadHttp = session.http.newBuilder()
+                    .callTimeout(120, java.util.concurrent.TimeUnit.SECONDS)
+                    .build()
+                executeJson(uploadHttp, request)
+            }
+        } catch (error: Exception) {
+            errorJson(error.message ?: "插件文件上传失败")
+        }
     }
 
     /** 插件页的 SSE：开一条带凭据的流，逐条推给页面；页面取消时断开。 */
@@ -474,6 +492,23 @@ internal class PluginPageBridge(
         webView.post { webView.evaluateJavascript(script, null) }
     }
 
+    private fun executeJson(http: OkHttpClient, request: Request): String =
+        http.newCall(request).execute().use { response ->
+            val text = response.body?.string().orEmpty()
+            val element = runCatching { AstrClient.json.parseToJsonElement(text) }.getOrNull()
+            val envelope = element as? JsonObject
+            val status = (envelope?.get("status") as? JsonPrimitive)?.contentOrNull
+            if (!response.isSuccessful || status == "error") {
+                val message = (envelope?.get("message") as? JsonPrimitive)?.contentOrNull
+                    ?: "插件接口 HTTP ${response.code}"
+                errorJson(message)
+            } else {
+                // 官方宿主的行为：有非 null data 就 unwrap，否则返回整份响应。
+                val data = envelope?.get("data")
+                okJson(if (data != null && data !is JsonNull) data else element)
+            }
+        }
+
     private fun addQueryParameters(builder: HttpUrl.Builder, payload: String) {
         val params = runCatching { AstrClient.json.parseToJsonElement(payload) as? JsonObject }.getOrNull() ?: return
         params.forEach { (key, value) ->
@@ -497,6 +532,7 @@ internal class PluginPageBridge(
 
     private companion object {
         val JSON = "application/json; charset=utf-8".toMediaType()
+        const val MAX_UPLOAD_BYTES = 16 * 1024 * 1024
     }
 }
 
@@ -574,6 +610,34 @@ private val HOST_JS: String = """
       if (data.action === "sse:unsubscribe") {
         window.AstrBotHost.unsubscribeSse(String(data.subscriptionId || ""));
         respond(requestId, true, { subscriptionId: data.subscriptionId });
+        return;
+      }
+      if (data.action === "files:upload") {
+        var uploadFile = data.fileBuffer || data.file;
+        if (!uploadFile) {
+          respond(requestId, false, "Missing uploaded file payload.");
+          return;
+        }
+        var reader = new FileReader();
+        reader.onload = function () {
+          try {
+            var result = String(reader.result || "");
+            var comma = result.indexOf(",");
+            var base64 = comma >= 0 ? result.slice(comma + 1) : result;
+            var raw = window.AstrBotHost.upload(
+              String(data.endpoint || ""),
+              String(data.fileName || "upload.bin"),
+              String(data.fileType || "application/octet-stream"),
+              base64
+            );
+            var parsed = JSON.parse(raw);
+            respond(requestId, !!parsed.ok, parsed.ok ? parsed.data : parsed.error);
+          } catch (error) {
+            respond(requestId, false, String((error && error.message) || error));
+          }
+        };
+        reader.onerror = function () { respond(requestId, false, "读取上传文件失败"); };
+        reader.readAsDataURL(uploadFile);
         return;
       }
       respond(requestId, false, "UNSUPPORTED_CAPABILITY: " + String(data.action || ""));
