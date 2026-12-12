@@ -102,12 +102,14 @@ App 不重载 WebView，而是调用宿主脚本的 `__astrbotPushContext` 推�
 `/chat/views/{id}`，revision 变大才推给页面；页面关掉就停。这几点在 `docs/m4-gaps.md` 里也记着；
 工作台页面也复用同一套 WebView 宿主，命令走 `ChatBridge`。
 
-## 已知限制 / 下一步
+## 已知限制
 
-1. **反代子路径**：`content_path` 由 App 用 `baseUrl.resolve(...)` 拼，子路径没问题；服务端注入的
-   bridge SDK 是绝对路径 `/api/plugin/page/bridge-sdk.js?...`，App 在 `shouldInterceptRequest` 里只拦这一个
-   路径，按 baseUrl 重拼后用 OkHttp 取回（根路径部署不拦，WebView 直连）。
-2. **bridge 注入时机**：宿主在 `onPageFinished` 注入，bridge 的初始 `ready` 可能已经发过；宿主注入后
-   主动补一次 `context`，`bridge.ready()` 因此仍能 resolve。插件按文档 `await bridge.ready()` 再调接口即可。
-4. **下载**：已接；字节由原生写进系统下载目录，不再走浏览器 Blob 下载。
-5. **交互卡片**：见上一条，独立 WebView 之外还需要聊天消息渲染与 action 通道。
+1. **不是像素级复刻 WebUI**：插件页面是 WebView 顶层文档（不是 WebUI 的 sandbox iframe），bridge 按协议由 App
+   自己托管；`window.parent === window`，`postMessage` 回到页面自身。
+2. **注入时机**：宿主在 `onPageFinished` 注入，bridge 的初始 `ready` 可能已经发过；宿主注入后主动补一次
+   `context`，`bridge.ready()` 仍能 resolve。页面若在 ready 之前调用接口且不重试，早期请求会丢。
+3. **bridge SDK 子路径**：服务端注入的是绝对路径，App 在 `shouldInterceptRequest` 里重拼；如果反代前缀再套一层
+   （例如 `/astrbot/api/v1` 以外的写法），仍可能 404。
+4. **卡片**：固定 260dp 高 + 15 秒轮询快照；没有服务端 SSE 推送，长会话里多张卡片会各起一个 WebView。
+5. **工作台**：`chat.fill` 追加草稿但不自动聚焦输入框；`chat.send` 只发文字，不发附件/引用（原草稿会保留）。
+6. **下载**：写进系统下载目录，不弹浏览器式的下载 UI。

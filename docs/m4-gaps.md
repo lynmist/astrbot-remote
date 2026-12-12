@@ -27,7 +27,7 @@
 | 语音转写 | `POST /chat/transcriptions`，multipart `file` + `provider_id` | 未接 | **JWT only**；需要录音权限与音频上传 |
 | 分片上传 | `/files/upload/{init,chunk,complete,abort,status}` | 未接 | 现在单次 multipart；512 MB 上限以内够用 |
 | 历史分页 | 详情接口的 `has_more` / `page` / `page_size` | 未接 | 现在固定 `page_size=200`，长会话会截断；`ChatSessionDetail.hasMore` 已解析但未使用 |
-| 交互卡片 | `content.message[]` 里的 `view` / `actionrow`，回调 `POST /chat/views/{id}/actions`、`GET .../actions/{interaction_id}` | 未接 | 和 M6 的插件 WebView 同一档 |
+| 交互卡片 | `content.message[]` 里的 `view` / `actionrow`，回调 `POST /chat/views/{id}/actions`、`GET .../actions/{interaction_id}` | 已接 | 消息内嵌/全屏，动作结果轮询后推快照；`actionrow` 由视图 HTML 自己渲染 |
 | TTS / 音频帧 | SSE 的 `audio_chunk` | 忽略 | 需要播放器与音频焦点管理 |
 
 ### M4 已知限制（不是 bug）
@@ -69,12 +69,13 @@
 | T2I 模板 | `/t2i/templates` CRUD、`/t2i/templates/active`、`reset` | config | 模板是 HTML + 变量，编辑体验接近代码编辑器 |
 | Agent 配置 | `/agent-configs` CRUD、`/agent-runtimes` | config | runtime 列表由服务端给，表单按 runtime 变化 |
 
-## M6：WebView 与发布
+## M6：WebView 与通知（发布除外）
 
-- **插件页面（初步完成）**：`GET /plugins/{id}/views` 列入口，`/plugins/{id}/views/{name}` 取带路径令牌的 `content_path`，插件详情里出现「插件页面」入口，WebView 直接加载令牌地址。页面里的 `window.AstrBotPluginView` 由自建宿主接管，`api:get` / `api:post` 走原生桥（复用凭据、证书固定与反代子路径）；上传/下载/SSE 暂返回 `UNSUPPORTED_CAPABILITY`。细节见 `docs/m6-plugin-views.md`。
-- **还没做**：消息里的 `view`/`actionrow` 交互卡片（回调 `/chat/views/{id}/actions`）、常驻工作台、插件页的上传/下载/SSE、反代子路径下注入的绝对路径 bridge SDK（root 部署正常）。
-- 通知：新消息、长任务完成、定时任务失败。需要 `POST_NOTIFICATIONS` 权限和前台服务/WorkManager 轮询，别用常驻 WebSocket。
-- 签名与发布：release keystore、`versionCode` 递增策略、GitHub Release 上传 APK + 变更说明。当前 release APK 由 CI 缓存的 debug keystore 签名，缓存一丢签名就变，装上去不能覆盖升级。
+- **插件页面（完成）**：`GET /plugins/{id}/views` 列入口，`/plugins/{id}/views/{name}` 取带路径令牌的 `content_path`；插件详情出现「插件页面」入口，WebView 直接加载令牌地址。自建 bridge 宿主支持 `api:get` / `api:post` / SSE / 文件上传下载，凭据、证书固定、反代子路径都复用连接层；主题/深浅色按 `theme` query + bridge context 传递，并跟随 App 手动主题。
+- **交互卡片（完成）**：消息里的 `{type:"view", id}` 内嵌 260dp 卡片并可全屏；`view.action` 走 `POST /chat/views/{id}/actions`，后台轮询结果后把新快照推回；打开期间每 15 秒轮询一次快照。
+- **工作台（完成）**：聊天页「插件」进入 launcher，`target=chat_workbench_with_launcher` 的视图全屏打开；`chat.fill` 追加草稿，`chat.send` 只发文字并保留原草稿/附件。
+- **通知（完成）**：关于页开关；`POST_NOTIFICATIONS`；WorkManager 最短 15 分钟轮询 `/cron/jobs`、`/backups/tasks/{id}`、`/chat/sessions`；定时任务按 `job_id@last_run_at` 去重，备份/聊天在 App 前台时只更新基线不发通知。
+- **剩余：签名与发布**：release keystore、`versionCode` 递增策略、GitHub Release 上传 APK + 变更说明。当前 release APK 由 CI 缓存的 debug keystore 签名，缓存一丢签名就变，装上去不能覆盖升级。
 
 ## 跨模块工程债（2026-12-11 现状）
 
@@ -123,7 +124,7 @@
 ## 建议顺序
 
 1. **M4 深度**：历史分页 → 编辑已发消息 / 重新生成 → 线程 → 项目。
-2. **M6**：插件 WebView（含交互卡片）→ 通知。
+2. **M6 已完成**（插件页面、交互卡片、工作台、通知）；只剩正式签名 + 首个 Release。
 3. **发布**：正式签名 + 首个 GitHub Release（用户暂缓，但这是覆盖升级的前置）。
 4. **工程债剩余**（按需，不挡功能）：列表分页、离线缓存、ViewModel / SSE 断线时序测试。
 5. 更新页：继续暂缓。
