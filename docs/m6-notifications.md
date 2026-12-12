@@ -1,6 +1,10 @@
 # 通知（M6 初步）
 
-范围是「手机上能收到的、不依赖服务器推送的提醒」。目前只做了**定时任务失败**这一种。
+范围是「手机上能收到的、不依赖服务器推送的提醒」。目前支持三类：
+
+1. **定时任务失败**（`GET /api/v1/cron/jobs`）
+2. **备份导出/导入任务完成或失败**（`GET /api/v1/backups/tasks/{id}`）
+3. **聊天会话有新消息**（`GET /api/v1/chat/sessions` 的 `updated_at` 变化）
 
 ## 行为
 
@@ -10,7 +14,12 @@
 - 每轮读 `GET /api/v1/cron/jobs`（`system` scope），筛选「有 `last_error` 且有 `last_run_at`」的任务。
 - 去重键：`job_id@last_run_at`，存在 DataStore 的 `notify_cron_failures` 里；
   同一轮失败只提醒一次，任务修好后键消失，下次再失败会重新提醒。
-- 通知点开回到 App 主界面；通道 `astrbot_cron`，importance default。
+- 备份页提交导出/导入任务时把 `task_id` 写进 `notify_backup_tasks`；Worker 每轮查这些任务，
+  `status` 变成 `completed`/`failed` 就提醒并移除。**App 在前台时只移除不发通知**（界面里能看到结果），
+  前台标记来自 `ProcessLifecycleOwner`。
+- 聊天新消息：Worker 读会话列表，把 `session_id@updated_at` 存进 `notify_chat_seen`；只有**之前见过**且
+  `updated_at` 变了的会话才提醒，第一次见到的会话只记基线。前台时只更新基线、不提醒。
+- 通知点开回到 App 主界面；通道 `astrbot_cron` / `astrbot_tasks` / `astrbot_chat`，importance default。
 - 关闭开关会 `cancelUniqueWork` 并保留已有通知。
 
 ## 不满足条件时静默跳过
@@ -24,8 +33,10 @@
 
 | 文件 | 作用 |
 |---|---|
-| `core/notify/NotifyPrefs.kt` | 开关与已提醒失败集合，复用现有 DataStore/`StringStore` |
+| `core/notify/NotifyPrefs.kt` | 开关、已提醒失败集合、待完成备份任务，复用现有 DataStore/`StringStore` |
+| `core/notify/AppForegroundState.kt` | `ProcessLifecycleOwner` 维护的前后台标记 |
 | `core/notify/CronFailureDiff.kt` | 纯函数：失败 token、当前失败集合、新失败列表 |
+| `core/notify/ChatNotifyDiff.kt` | 纯函数：哪些会话的 `updated_at` 变了 |
 | `core/notify/NotifyWorker.kt` | `CoroutineWorker`；依赖用 Hilt `EntryPoint` 取，不引 `hilt-work` |
 | `core/notify/NotifyScheduler.kt` | 开关 → 注册/取消周期任务 |
 | `ui/AboutViewModel.kt` / `AboutScreen.kt` | 开关状态、权限请求、界面 |
@@ -36,7 +47,7 @@ Worker 用默认工厂按 `(Context, WorkerParameters)` 反射创建，依赖从
 
 ## 限制 / 下一步
 
-1. **不是实时**：WorkManager 最短 15 分钟，Doze 和厂商省电还会推迟；只适合「失败提醒」，不适合聊天消息。
+1. **不是实时**：WorkManager 最短 15 分钟，Doze 和厂商省电还会推迟；聊天新消息最多晚约 15 分钟。
 2. **没有 FCM/WebSocket**：App 不常驻连接，服务端也没有推送通道；`docs/m4-gaps.md` 里明确不引入常驻 WebSocket。
-3. **只覆盖定时任务失败**：聊天新消息、长任务（备份导出/更新）完成、SSE 断线都还没接；这些需要服务端事件或前台服务。
+3. **覆盖有限**：会话只取服务端默认的第一页（50 条）；更新等其它长任务、SSE 断线还没接。
 4. **权限被永久拒绝**后只能去系统设置里开；App 内不重复弹。

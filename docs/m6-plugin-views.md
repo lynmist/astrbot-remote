@@ -96,8 +96,9 @@ App 不重载 WebView，而是调用宿主脚本的 `__astrbotPushContext` 推�
 - `409 REVISION_CONFLICT` 响应里的 `snapshot` 也会推回页面，避免页面拿着旧 revision 继续操作。
 
 限制：卡片固定 260dp 高、内部滚动，不做 WebView 自适应高度；每个可见卡片会有一个 WebView，
-长会话里大量卡片可能偏重，所以另留「全屏」入口。聊天 SSE 的实时快照还没接（只有动作后主动刷新）。
-这几点在 `docs/m4-gaps.md` 里也记着；工作台页面也复用同一套 WebView 宿主，命令走 `ChatBridge`。
+长会话里大量卡片可能偏重，所以另留「全屏」入口。服务端没有 SSE 快照推送，卡片打开期间每 15 秒拉一次
+`/chat/views/{id}`，revision 变大才推给页面；页面关掉就停。这几点在 `docs/m4-gaps.md` 里也记着；
+工作台页面也复用同一套 WebView 宿主，命令走 `ChatBridge`。
 
 ## 已知限制 / 下一步
 

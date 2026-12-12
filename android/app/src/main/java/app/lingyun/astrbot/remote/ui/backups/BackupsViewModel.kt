@@ -11,6 +11,7 @@ import app.lingyun.astrbot.remote.core.net.AstrBaseUrl
 import app.lingyun.astrbot.remote.core.net.BackupDownloader
 import app.lingyun.astrbot.remote.core.net.FileUploader
 import app.lingyun.astrbot.remote.core.net.PinnedTls
+import app.lingyun.astrbot.remote.core.notify.NotifyPrefs
 import app.lingyun.astrbot.remote.core.profile.ProfileStore
 import app.lingyun.astrbot.remote.ui.common.ConnectionAwareViewModel
 import app.lingyun.astrbot.remote.ui.common.apiCall
@@ -37,6 +38,7 @@ class BackupsViewModel @Inject constructor(
     store: ProfileStore,
     http: OkHttpClient,
     @ApplicationContext private val context: Context,
+    private val notifyPrefs: NotifyPrefs,
 ) : ConnectionAwareViewModel(store, http) {
 
     data class UiState(
@@ -80,6 +82,7 @@ class BackupsViewModel @Inject constructor(
         ) {
             val api = requireApi()
             val taskId = api.createBackup()
+            notifyPrefs.addPendingBackupTask(taskId)
             _state.update { it.copy(message = "已提交导出任务") }
             followTask(api, taskId)
         }
@@ -113,6 +116,7 @@ class BackupsViewModel @Inject constructor(
         ) {
             val api = requireApi()
             val taskId = api.importBackup(filename)
+            notifyPrefs.addPendingBackupTask(taskId)
             _state.update { it.copy(message = "已提交导入任务") }
             followTask(api, taskId)
         }

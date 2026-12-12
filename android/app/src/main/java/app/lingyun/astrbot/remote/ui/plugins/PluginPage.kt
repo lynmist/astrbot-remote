@@ -144,6 +144,7 @@ internal fun PluginPageWebView(
                     null,
                 )
                 progress = 100f
+                bridge.startSnapshotPolling()
             }
 
             override fun onReceivedError(
@@ -372,6 +373,10 @@ internal class PluginPageBridge(
     @Volatile
     private var currentRevision: Int = session.viewRevision ?: 1
 
+    @Volatile
+    private var polling = false
+    private var pollThread: Thread? = null
+
     @JavascriptInterface
     fun request(method: String, endpoint: String, payload: String): String = try {
         val resolved = session.baseUrl.resolve(pluginExtensionPath(session.pluginId, endpoint))
@@ -484,9 +489,41 @@ internal class PluginPageBridge(
 
     /** 页面跳转/销毁时清掉所有流，别让 OkHttp 线程一直挂着。 */
     fun cancelAll() {
+        polling = false
+        pollThread?.interrupt()
+        pollThread = null
         val calls = sseSubscriptions.values.toList()
         sseSubscriptions.clear()
         calls.forEach { call -> call.cancel() }
+    }
+
+    /**
+     * 聊天卡片没有服务端实时推送，页面打开期间每 15 秒拉一次快照；
+     * revision 变大才推给页面，避免重复渲染。
+     */
+    fun startSnapshotPolling() {
+        val viewId = session.viewId ?: return
+        if (session.target != "chat_message" || polling) return
+        polling = true
+        pollThread = Thread {
+            var waited = 0
+            while (polling) {
+                try {
+                    Thread.sleep(1_000)
+                } catch (_: InterruptedException) {
+                    return@Thread
+                }
+                waited += 1
+                if (waited < POLL_SECONDS) continue
+                waited = 0
+                val snapshot = runCatching { fetchSnapshot(viewId) }.getOrNull() ?: continue
+                val revision = (snapshot["revision"] as? JsonPrimitive)?.contentOrNull?.toIntOrNull()
+                if (revision != null && revision > currentRevision) pushSnapshot(snapshot)
+            }
+        }.apply {
+            isDaemon = true
+            start()
+        }
     }
 
     private fun resolveEndpoint(endpoint: String, params: String): HttpUrl {
@@ -791,6 +828,7 @@ internal class PluginPageBridge(
     private companion object {
         val JSON = "application/json; charset=utf-8".toMediaType()
         const val MAX_UPLOAD_BYTES = 16 * 1024 * 1024
+        const val POLL_SECONDS = 15
     }
 }
 
