@@ -227,6 +227,8 @@ class BackupsViewModel @Inject constructor(
             }
             _state.update { it.copy(task = task) }
             if (task.done) {
+                // 界面里已经看到结果，别让后台 Worker 再补一条过期通知。
+                notifyPrefs.removePendingBackupTask(taskId)
                 val ok = task.status == "completed"
                 _state.update {
                     it.copy(

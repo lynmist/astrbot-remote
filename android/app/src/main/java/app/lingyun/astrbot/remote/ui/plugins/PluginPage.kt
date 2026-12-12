@@ -517,6 +517,7 @@ internal class PluginPageBridge(
                 if (waited < POLL_SECONDS) continue
                 waited = 0
                 val snapshot = runCatching { fetchSnapshot(viewId) }.getOrNull() ?: continue
+                if (!polling) return@Thread
                 val revision = (snapshot["revision"] as? JsonPrimitive)?.contentOrNull?.toIntOrNull()
                 if (revision != null && revision > currentRevision) pushSnapshot(snapshot)
             }
