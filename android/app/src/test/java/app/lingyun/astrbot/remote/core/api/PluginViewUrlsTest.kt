@@ -4,6 +4,7 @@ import app.lingyun.astrbot.remote.core.net.AstrBaseUrl
 import app.lingyun.astrbot.remote.core.net.AstrClient
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -62,6 +63,28 @@ class PluginViewUrlsTest {
                     IllegalArgumentException::class.java,
                 ) { pluginExtensionPath("demo", endpoint) }
             }
+    }
+
+    @Test
+    fun `bridge sdk absolute path is re-rooted only for sub path deployments`() {
+        assertNull(
+            pluginBridgeSdkUrl(
+                rootBaseUrl(),
+                "/api/plugin/page/bridge-sdk.js",
+                "asset_token=token&theme=dark",
+            ),
+        )
+
+        val url = pluginBridgeSdkUrl(
+            subPathBaseUrl(),
+            "/api/plugin/page/bridge-sdk.js",
+            "asset_token=token&theme=dark",
+        )
+        assertEquals("/astrbot/api/plugin/page/bridge-sdk.js", url?.encodedPath)
+        assertEquals("token", url?.queryParameter("asset_token"))
+        assertEquals("dark", url?.queryParameter("theme"))
+
+        assertNull(pluginBridgeSdkUrl(subPathBaseUrl(), "/api/v1/plugins/demo", null))
     }
 
     @Test

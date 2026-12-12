@@ -42,6 +42,23 @@ App 直接把宿主 JS 注入页面本身（页面里 `window.parent === window`
 未支持（返回 `UNSUPPORTED_CAPABILITY`）：`files:upload`、`files:download`、`sse:subscribe`/`sse:unsubscribe`、
 `chat:fill` / `chat:send`（工作台专用）、`view.action`（消息卡片专用）。
 
+## 主题与语言（按 AstrBot 规范）
+
+AstrBot 4.30.3 的插件页面主题走两条通道，App 两边都照做：
+
+1. **URL query `theme=dark|light`**：`GET /plugins/{id}/views/{name}` 拿到的 `content_path` 后面由 App 补
+   `theme` 参数；服务端 `_get_request_theme` 只认这两个值，命中后把 `data-theme` 写进 `<html>`、
+   补 `<meta name="color-scheme">`，并把同样的 `theme` 传给注入的 bridge SDK。
+2. **bridge context**：服务端 `serve_bridge_sdk` 会用 `theme` 生成初始 context（`isDark`、`locale`、`i18n` 等），
+   App 的宿主再补 `themeColors`（键对齐 bridge 消费的 `--astrbot-color-*`：`primary` / `secondary` /
+   `on-primary` / `primaryText` / `secondaryText` / `background` / `surface` / `border` / `error`）。
+
+App 侧的深浅色来自 `isSystemInDarkTheme()`，和 `AstrBotTheme` 用同一来源。系统主题在页面打开期间变化时，
+App 不重载 WebView，而是调用宿主脚本的 `__astrbotPushContext` 推一份新 context，bridge 会自己更新
+`data-theme`、`color-scheme` 和 CSS tokens。`i18n` 故意不覆盖：服务端 initial context 里已经带了插件翻译，
+宿主 context 里省略这个键，bridge 的合并逻辑会保留它。语言固定 `zh-CN`（App 界面本身是中文），
+与服务端 entry config 默认的 `Accept-Language` 一致。
+
 ## 安全与证书
 
 - 不把 JWT 放进 WebView 的 `CookieManager`：HTML 与静态资源靠路径令牌，API 调用走原生桥。
@@ -52,9 +69,9 @@ App 直接把宿主 JS 注入页面本身（页面里 `window.parent === window`
 
 ## 已知限制 / 下一步
 
-1. **反代子路径**：`content_path` 由 App 用 `baseUrl.resolve(...)` 拼，子路径没问题；但服务端注入的
-   bridge SDK 是绝对路径 `/api/plugin/page/bridge-sdk.js?...`，子路径部署时会 404。root 部署正常。
-   修法：在 `shouldInterceptRequest` 里只拦这个路径，用 OkHttp 取回 JS。
+1. **反代子路径**：`content_path` 由 App 用 `baseUrl.resolve(...)` 拼，子路径没问题；服务端注入的
+   bridge SDK 是绝对路径 `/api/plugin/page/bridge-sdk.js?...`，App 在 `shouldInterceptRequest` 里只拦这一个
+   路径，按 baseUrl 重拼后用 OkHttp 取回（根路径部署不拦，WebView 直连）。
 2. **bridge 注入时机**：宿主在 `onPageFinished` 注入，bridge 的初始 `ready` 可能已经发过；宿主注入后
    主动补一次 `context`，`bridge.ready()` 因此仍能 resolve。插件按文档 `await bridge.ready()` 再调接口即可。
 3. **交互卡片**：消息里的 `view` / `actionrow` 与 `POST /chat/views/{id}/actions` 还没接；

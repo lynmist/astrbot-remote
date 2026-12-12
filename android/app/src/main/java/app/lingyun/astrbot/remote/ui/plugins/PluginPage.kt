@@ -9,6 +9,7 @@ import android.webkit.SslErrorHandler
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.foundation.background
@@ -43,9 +44,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
-import app.lingyun.astrbot.remote.core.net.AstrClient
+import app.lingyun.astrbot.remote.core.api.pluginBridgeSdkUrl
 import app.lingyun.astrbot.remote.core.api.pluginExtensionPath
 import app.lingyun.astrbot.remote.core.api.pluginViewUrl
+import app.lingyun.astrbot.remote.core.net.AstrClient
 import app.lingyun.astrbot.remote.core.net.PinnedTls
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -83,7 +85,8 @@ internal fun PluginPageWebView(
     val colors = MaterialTheme.colorScheme
     val contextJson = remember(session, dark, colors) { pluginViewContext(session, dark, colors) }
     val latestContext = rememberUpdatedState(contextJson)
-    val url = remember(session, dark) {
+    // URL 里的 theme 只决定服务端首屏渲染；系统深浅色变化时用 host 推 context，不重载页面。
+    val url = remember(session) {
         runCatching { pluginViewUrl(session.baseUrl, session.contentPath, dark) }.getOrNull()
     }
     var progress by remember(session, revision) { mutableFloatStateOf(0f) }
@@ -157,11 +160,26 @@ internal fun PluginPageWebView(
                 }
                 return true
             }
+
+            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+                val target = request.url
+                if (target.host != session.baseUrl.host) return null
+                val resolved = pluginBridgeSdkUrl(session.baseUrl, target.path, target.query) ?: return null
+                return fetchBridgeSdk(session, resolved)
+            }
         }
         onDispose {
             webView.stopLoading()
             webView.destroy()
         }
+    }
+
+    LaunchedEffect(contextJson) {
+        // 首帧可能还没注入 host（函数不存在），这里静默失败；页面加载完成会补一次 context。
+        webView.evaluateJavascript(
+            "window.__astrbotPushContext && window.__astrbotPushContext(${JsonPrimitive(contextJson)})",
+            null,
+        )
     }
 
     LaunchedEffect(url, revision, reloadKey) {
@@ -211,6 +229,33 @@ internal fun PluginPageWebView(
     }
 }
 
+/** 反代子路径下替 WebView 取回 bridge SDK；root 部署不会走到这里。 */
+private fun fetchBridgeSdk(session: PluginPageSession, url: HttpUrl): WebResourceResponse? = try {
+    val request = Request.Builder()
+        .url(url)
+        .apply { session.headers.forEach { (name, value) -> header(name, value) } }
+        .get()
+        .build()
+    session.http.newCall(request).execute().let { response ->
+        val body = response.body
+        if (!response.isSuccessful || body == null) {
+            response.close()
+            null
+        } else {
+            WebResourceResponse(
+                "application/javascript",
+                "utf-8",
+                response.code,
+                response.message.ifBlank { "OK" },
+                mapOf("Cache-Control" to "no-store"),
+                body.byteStream(),
+            )
+        }
+    }
+} catch (error: Exception) {
+    null
+}
+
 /** 页面上下文：bridge 用它渲染标题、主题色和语言。 */
 private fun pluginViewContext(
     session: PluginPageSession,
@@ -236,7 +281,6 @@ private fun pluginViewContext(
         put("pageName", session.viewName)
         put("pageTitle", session.viewTitle)
         put("locale", "zh-CN")
-        put("i18n", JsonObject(emptyMap()))
         put("target", "plugin_page")
         put("sessionId", JsonNull)
         put("isDark", dark)
@@ -331,8 +375,13 @@ private val HOST_JS: String = """
     payload.channel = CHANNEL;
     window.postMessage(payload, window.location.origin);
   }
+  function pushContext(context) {
+    window.__astrbotHostContext = context || {};
+    post({ kind: "context", context: window.__astrbotHostContext });
+  }
+  window.__astrbotPushContext = pushContext;
   if (window.__astrbotHostInstalled) {
-    post({ kind: "context", context: window.__astrbotHostContext || {} });
+    pushContext(window.__astrbotHostContext || {});
     return;
   }
   window.__astrbotHostInstalled = true;
@@ -346,7 +395,7 @@ private val HOST_JS: String = """
     var data = event.data;
     if (!data || data.channel !== CHANNEL) { return; }
     if (data.kind === "ready") {
-      post({ kind: "context", context: window.__astrbotHostContext || {} });
+      pushContext(window.__astrbotHostContext || {});
       return;
     }
     if (data.kind !== "request") { return; }
@@ -368,6 +417,6 @@ private val HOST_JS: String = """
       respond(requestId, false, String((error && error.message) || error));
     }
   });
-  post({ kind: "context", context: window.__astrbotHostContext || {} });
+  pushContext(window.__astrbotHostContext || {});
 })();
 """
