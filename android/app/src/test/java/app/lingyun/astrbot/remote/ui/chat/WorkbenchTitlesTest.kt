@@ -28,7 +28,8 @@ class WorkbenchTitlesTest {
     fun `locale lookup falls back through zh-CN and the metadata title`() {
         assertEquals("Dashboard", view().displayTitleLocalized("en-US"))
         assertEquals("仪表盘", view().displayTitleLocalized("zh-CN"))
-        assertEquals("Dashboard", view().displayTitleLocalized("ja-JP"))
+        // 未知语言先回退 zh-CN，再回退 en-US。
+        assertEquals("仪表盘", view().displayTitleLocalized("ja-JP"))
     }
 
     @Test
