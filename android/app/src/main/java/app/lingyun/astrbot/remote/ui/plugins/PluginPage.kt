@@ -284,9 +284,12 @@ private fun fetchBridgeSdk(session: PluginPageSession, url: HttpUrl): WebResourc
     null
 }
 
+/** 工作台的 sessionId 可以为空；`put` 要明确的 JsonElement，避免 String?/JsonNull 的公共父类型。 */
+private fun sessionIdJson(session: PluginPageSession): JsonElement =
+    session.sessionId?.takeIf { it.isNotBlank() }?.let { JsonPrimitive(it) } ?: JsonNull
+
 /** 页面上下文：bridge 用它渲染标题、主题色和语言。 */
-private fun pluginViewContext(
-    session: PluginPageSession,
+private fun pluginViewContext(    session: PluginPageSession,
     dark: Boolean,
     colors: ColorScheme,
 ): String {
@@ -310,7 +313,7 @@ private fun pluginViewContext(
         put("pageTitle", session.viewTitle)
         put("locale", "zh-CN")
         put("target", session.target)
-        put("sessionId", session.sessionId ?: JsonNull)
+        put("sessionId", sessionIdJson(session))
         put("isDark", dark)
         put("themeColors", theme)
         session.i18n?.let { i18n -> put("i18n", i18n) }
@@ -665,7 +668,7 @@ internal class PluginPageBridge(
             "send" -> bridge.send(text)
             else -> return errorJson("未知的聊天操作")
         }
-        return okJson(buildJsonObject { put("sessionId", session.sessionId ?: JsonNull) })
+        return okJson(buildJsonObject { put("sessionId", sessionIdJson(session)) })
     }
 
     private fun startSnapshotRefresh(viewId: String, interactionId: String) {
