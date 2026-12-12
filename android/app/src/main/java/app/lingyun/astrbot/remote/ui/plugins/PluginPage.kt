@@ -1,9 +1,13 @@
 package app.lingyun.astrbot.remote.ui.plugins
 
 import android.annotation.SuppressLint
+import android.content.ContentValues
+import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.http.SslError
+import android.os.Environment
+import android.provider.MediaStore
 import android.webkit.JavascriptInterface
 import android.webkit.SslErrorHandler
 import android.webkit.WebChromeClient
@@ -49,6 +53,7 @@ import app.lingyun.astrbot.remote.core.api.pluginExtensionPath
 import app.lingyun.astrbot.remote.core.api.pluginViewUrl
 import app.lingyun.astrbot.remote.core.net.AstrClient
 import app.lingyun.astrbot.remote.core.net.PinnedTls
+import app.lingyun.astrbot.remote.core.net.downloadFileName
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -64,6 +69,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.IOException
+import java.io.InputStream
 
 /**
  * 插件独立页面的 WebView 宿主。
@@ -107,7 +113,7 @@ internal fun PluginPageWebView(
         }
     }
 
-    val bridge = remember { PluginPageBridge(session, webView) }
+    val bridge = remember { PluginPageBridge(session, webView, context.applicationContext) }
 
     DisposableEffect(webView) {
         webView.addJavascriptInterface(bridge, BRIDGE_NAME)
@@ -305,6 +311,7 @@ private fun Color.css(): String = "#%06X".format(toArgb() and 0xFFFFFF)
 internal class PluginPageBridge(
     private val session: PluginPageSession,
     private val webView: WebView,
+    private val appContext: Context,
 ) {
 
     private val sseSubscriptions = java.util.concurrent.ConcurrentHashMap<String, okhttp3.Call>()
@@ -492,6 +499,66 @@ internal class PluginPageBridge(
         webView.post { webView.evaluateJavascript(script, null) }
     }
 
+    /** 插件页的下载：原生拉取字节后写进系统下载目录，返回文件名给页面。 */
+    @JavascriptInterface
+    fun download(endpoint: String, params: String, suggestedName: String): String {
+        return try {
+            val url = resolveEndpoint(endpoint, params)
+            val request = Request.Builder()
+                .url(url)
+                .apply { session.headers.forEach { (name, value) -> header(name, value) } }
+                .get()
+                .build()
+            val downloadHttp = session.http.newBuilder()
+                .callTimeout(0, java.util.concurrent.TimeUnit.MILLISECONDS)
+                .readTimeout(60, java.util.concurrent.TimeUnit.SECONDS)
+                .build()
+            downloadHttp.newCall(request).execute().use { response ->
+                val body = response.body
+                if (!response.isSuccessful) {
+                    errorJson("插件下载 HTTP ${response.code}")
+                } else if (body == null) {
+                    errorJson("插件下载返回为空")
+                } else {
+                    val name = downloadFileName(
+                        response.header("Content-Disposition"),
+                        suggestedName.ifBlank { "download.bin" },
+                    )
+                    val mime = body.contentType()?.toString() ?: "application/octet-stream"
+                    saveToDownloads(body.byteStream(), name, mime)
+                    okJson(buildJsonObject { put("filename", name) })
+                }
+            }
+        } catch (error: Exception) {
+            errorJson(error.message ?: "插件下载失败")
+        }
+    }
+
+    private fun saveToDownloads(input: InputStream, name: String, mime: String) {
+        val resolver = appContext.contentResolver
+        val values = ContentValues().apply {
+            put(MediaStore.Downloads.DISPLAY_NAME, name)
+            put(MediaStore.Downloads.MIME_TYPE, mime)
+            put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+            put(MediaStore.Downloads.IS_PENDING, 1)
+        }
+        val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+            ?: throw IOException("无法写入下载目录")
+        try {
+            resolver.openOutputStream(uri)?.use { output -> input.copyTo(output) }
+                ?: throw IOException("无法写入下载目录")
+            resolver.update(
+                uri,
+                ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) },
+                null,
+                null,
+            )
+        } catch (error: Exception) {
+            resolver.delete(uri, null, null)
+            throw error
+        }
+    }
+
     private fun executeJson(http: OkHttpClient, request: Request): String =
         http.newCall(request).execute().use { response ->
             val text = response.body?.string().orEmpty()
@@ -638,6 +705,16 @@ private val HOST_JS: String = """
         };
         reader.onerror = function () { respond(requestId, false, "读取上传文件失败"); };
         reader.readAsDataURL(uploadFile);
+        return;
+      }
+      if (data.action === "files:download") {
+        var raw = window.AstrBotHost.download(
+          String(data.endpoint || ""),
+          JSON.stringify(data.params || {}),
+          String(data.filename || "")
+        );
+        var parsed = JSON.parse(raw);
+        respond(requestId, !!parsed.ok, parsed.ok ? parsed.data : parsed.error);
         return;
       }
       respond(requestId, false, "UNSUPPORTED_CAPABILITY: " + String(data.action || ""));

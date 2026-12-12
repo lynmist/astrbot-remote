@@ -9,7 +9,7 @@
 | M4 聊天 | 可用但有深度缺口 | 会话/历史/发送/流式/停止/续传/附件/引用/配置/图片都通了；编辑、重新生成、线程、项目、批量删除、转写、历史分页未接 |
 | M4.5 消息推送 | 可用 | 管理页 09，`/im/bots` + `/im/messages` |
 | M5 系统页 | 完成（可选深水区除外） | 管理页 10–20 全部可用；会话 overrides 编辑器、知识库检索/分块、备份分片、runtime/T2I/Agent 配置未接；**更新按要求不做** |
-| M6 插件页面 | 初步完成 | 插件详情列独立视图，WebView 加载路径令牌页面，自建 bridge 宿主支持 `api:get` / `api:post` / SSE / 文件上传，证书指纹校验；主题/深浅色按 AstrBot 的 `theme` query + bridge context 传递；下载、交互卡片、常驻工作台未做 |
+| M6 插件页面 | 初步完成 | 插件详情列独立视图，WebView 加载路径令牌页面，自建 bridge 宿主支持 `api:get` / `api:post` / SSE / 文件上传下载，证书指纹校验；主题/深浅色按 AstrBot 的 `theme` query + bridge context 传递；交互卡片、常驻工作台未做 |
 | M6 通知 / 发布 | 未开始 | 通知需要权限与轮询；release APK 仍用 CI 缓存的 debug keystore 签名 |
 | 发布 | 未开始 | release APK 仍用 CI 缓存的 debug keystore 签名，缓存丢失即换签名，不能覆盖升级 |
 
