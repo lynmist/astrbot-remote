@@ -48,6 +48,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import app.lingyun.astrbot.remote.core.api.pathSegment
 import app.lingyun.astrbot.remote.core.api.pluginBridgeSdkUrl
 import app.lingyun.astrbot.remote.core.api.pluginExtensionPath
 import app.lingyun.astrbot.remote.core.api.pluginViewUrl
@@ -70,6 +71,7 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.IOException
 import java.io.InputStream
+import java.net.URLEncoder
 
 /**
  * 插件独立页面的 WebView 宿主。
@@ -97,6 +99,9 @@ internal fun PluginPageWebView(
     // URL 里的 theme 只决定服务端首屏渲染；系统深浅色变化时用 host 推 context，不重载页面。
     val url = remember(session) {
         runCatching { pluginViewUrl(session.baseUrl, session.contentPath, dark) }.getOrNull()
+    }
+    val inlineHtml = remember(session, dark) {
+        session.inlineHtml?.let { html -> inlinePluginHtml(html, session.contentPath, dark) }
     }
     var progress by remember(session, revision) { mutableFloatStateOf(0f) }
     var error by remember(session, revision) { mutableStateOf<String?>(null) }
@@ -196,11 +201,17 @@ internal fun PluginPageWebView(
     }
 
     LaunchedEffect(url, revision, reloadKey) {
-        val target = url ?: return@LaunchedEffect
         webView.stopLoading()
         error = null
         progress = 0f
-        webView.loadUrl(target.toString())
+        if (inlineHtml != null) {
+            val base = url?.newBuilder()?.removeAllQueryParameters("theme")?.build()?.toString()
+                ?: "about:blank"
+            webView.loadDataWithBaseURL(base, inlineHtml, "text/html", "utf-8", null)
+        } else {
+            val target = url ?: return@LaunchedEffect
+            webView.loadUrl(target.toString())
+        }
     }
 
     Box(modifier = modifier.fillMaxSize()) {
@@ -294,15 +305,43 @@ private fun pluginViewContext(
         put("pageName", session.viewName)
         put("pageTitle", session.viewTitle)
         put("locale", "zh-CN")
-        put("target", "plugin_page")
+        put("target", session.target)
         put("sessionId", JsonNull)
         put("isDark", dark)
         put("themeColors", theme)
+        session.i18n?.let { i18n -> put("i18n", i18n) }
+        session.viewId?.let { viewId ->
+            put(
+                "view",
+                buildJsonObject {
+                    put("id", viewId)
+                    put("revision", session.viewRevision ?: 1)
+                    session.viewData?.let { data -> put("data", data) }
+                },
+            )
+        }
     }
     return AstrClient.json.encodeToString(JsonObject.serializer(), context)
 }
 
 private fun Color.css(): String = "#%06X".format(toArgb() and 0xFFFFFF)
+
+/** 交互卡片的 HTML 只是源文件，服务端没注入 bridge SDK；按 content_path 里的令牌补一个。 */
+private fun inlinePluginHtml(html: String, contentPath: String, dark: Boolean): String {
+    val script = bridgeSdkPath(contentPath, dark) ?: return html
+    val tag = "<script src=\"$script\"></script>"
+    return if (html.contains("</body>", ignoreCase = true)) {
+        html.replace(Regex("</body>", RegexOption.IGNORE_CASE), "$tag</body>")
+    } else {
+        html + tag
+    }
+}
+
+private fun bridgeSdkPath(contentPath: String, dark: Boolean): String? {
+    val token = Regex("""/_t/([^/]+)/""").find(contentPath)?.groupValues?.getOrNull(1) ?: return null
+    val theme = if (dark) "dark" else "light"
+    return "/api/plugin/page/bridge-sdk.js?asset_token=${URLEncoder.encode(token, "UTF-8")}&theme=$theme"
+}
 
 /**
  * 页面里的 bridge 通过 `AstrBotHost.request` 调插件 Web API。
@@ -321,6 +360,9 @@ internal class PluginPageBridge(
             .callTimeout(0, java.util.concurrent.TimeUnit.MILLISECONDS)
             .build()
     }
+
+    @Volatile
+    private var currentRevision: Int = session.viewRevision ?: 1
 
     @JavascriptInterface
     fun request(method: String, endpoint: String, payload: String): String = try {
@@ -559,6 +601,129 @@ internal class PluginPageBridge(
         }
     }
 
+    /** 交互卡片的动作：POST 后异步等结果、重新拉快照并推给页面；页面 Promise 只等接受。 */
+    @JavascriptInterface
+    fun viewAction(inputJson: String): String {
+        val viewId = session.viewId ?: return errorJson("没有卡片 id")
+        val input = runCatching { AstrClient.json.parseToJsonElement(inputJson) as? JsonObject }.getOrNull()
+            ?: return errorJson("动作参数不合法")
+        val actionId = (input["action_id"] as? JsonPrimitive)?.contentOrNull
+            ?: return errorJson("缺少 action_id")
+        val interactionId = (input["interaction_id"] as? JsonPrimitive)?.contentOrNull
+            ?: return errorJson("缺少 interaction_id")
+        val revision = (input["expected_revision"] as? JsonPrimitive)?.contentOrNull?.toIntOrNull()
+            ?: currentRevision
+        val payload = buildJsonObject {
+            put("action_id", actionId)
+            put("interaction_id", interactionId)
+            put("expected_revision", revision)
+            put("data", input["data"] ?: JsonNull)
+        }.toString()
+        return try {
+            val url = session.baseUrl.resolve("api/v1/chat/views/${pathSegment(viewId)}/actions")
+                ?: throw IllegalArgumentException("卡片动作地址无效")
+            val request = Request.Builder()
+                .url(url)
+                .apply { session.headers.forEach { (name, value) -> header(name, value) } }
+                .post(payload.toRequestBody(JSON))
+                .build()
+            val client = session.http.newBuilder()
+                .callTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
+                .build()
+            client.newCall(request).execute().use { response ->
+                if (response.isSuccessful) {
+                    startSnapshotRefresh(viewId, interactionId)
+                    okJson(null)
+                } else {
+                    val text = response.body?.string().orEmpty()
+                    snapshotFrom(text, viewId)?.let { snapshot -> pushSnapshot(snapshot) }
+                    errorJson(errorMessage(text) ?: "卡片动作被拒绝（HTTP ${response.code}）")
+                }
+            }
+        } catch (error: Exception) {
+            errorJson(error.message ?: "卡片动作失败")
+        }
+    }
+
+    private fun startSnapshotRefresh(viewId: String, interactionId: String) {
+        Thread {
+            try {
+                awaitActionResult(viewId, interactionId)
+                fetchSnapshot(viewId)?.let { snapshot -> pushSnapshot(snapshot) }
+            } catch (_: Exception) {
+                // 动作可能只更新了服务端状态，拿不到快照就保持旧快照，页面还能继续操作。
+            }
+        }.apply { isDaemon = true }.start()
+    }
+
+    /** 动作结果接口在跑的时候返回 409，完成返回 200；其它状态直接放弃。 */
+    private fun awaitActionResult(viewId: String, interactionId: String) {
+        val url = session.baseUrl.resolve(
+            "api/v1/chat/views/${pathSegment(viewId)}/actions/${pathSegment(interactionId)}",
+        ) ?: return
+        val client = session.http.newBuilder()
+            .callTimeout(10, java.util.concurrent.TimeUnit.SECONDS)
+            .build()
+        val deadline = System.currentTimeMillis() + 20_000
+        while (System.currentTimeMillis() < deadline) {
+            val request = Request.Builder()
+                .url(url)
+                .apply { session.headers.forEach { (name, value) -> header(name, value) } }
+                .get()
+                .build()
+            val status = client.newCall(request).execute().use { it.code }
+            if (status == 200 || status != 409) return
+            Thread.sleep(500)
+        }
+    }
+
+    private fun fetchSnapshot(viewId: String): JsonObject? {
+        val url = session.baseUrl.resolve("api/v1/chat/views/${pathSegment(viewId)}") ?: return null
+        val request = Request.Builder()
+            .url(url)
+            .apply { session.headers.forEach { (name, value) -> header(name, value) } }
+            .get()
+            .build()
+        return session.http.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) return@use null
+            val root = AstrClient.json.parseToJsonElement(response.body?.string().orEmpty()) as? JsonObject
+            val data = root?.get("data") as? JsonObject ?: return@use null
+            buildJsonObject {
+                put("id", viewId)
+                put(
+                    "revision",
+                    (data["revision"] as? JsonPrimitive)?.contentOrNull?.toIntOrNull() ?: currentRevision,
+                )
+                data["data"]?.let { viewData -> put("data", viewData) }
+            }
+        }
+    }
+
+    private fun snapshotFrom(text: String, viewId: String): JsonObject? {
+        return runCatching {
+            val root = AstrClient.json.parseToJsonElement(text) as? JsonObject ?: return@runCatching null
+            val snapshot = root["snapshot"] as? JsonObject ?: return@runCatching null
+            buildJsonObject {
+                put("id", viewId)
+                put(
+                    "revision",
+                    (snapshot["revision"] as? JsonPrimitive)?.contentOrNull?.toIntOrNull() ?: currentRevision,
+                )
+                snapshot["data"]?.let { data -> put("data", data) }
+            }
+        }.getOrNull()
+    }
+
+    private fun pushSnapshot(snapshot: JsonObject) {
+        (snapshot["revision"] as? JsonPrimitive)?.contentOrNull?.toIntOrNull()?.let { currentRevision = it }
+        evaluate("window.__astrbotViewSnapshot && window.__astrbotViewSnapshot($snapshot)")
+    }
+
+    private fun errorMessage(text: String): String? = runCatching {
+        val obj = AstrClient.json.parseToJsonElement(text) as? JsonObject
+        (obj?.get("message") as? JsonPrimitive)?.contentOrNull
+    }.getOrNull()
+
     private fun executeJson(http: OkHttpClient, request: Request): String =
         http.newCall(request).execute().use { response ->
             val text = response.body?.string().orEmpty()
@@ -618,10 +783,16 @@ private val HOST_JS: String = """
     window.postMessage(payload, window.location.origin);
   }
   function pushContext(context) {
-    window.__astrbotHostContext = context || {};
-    post({ kind: "context", context: window.__astrbotHostContext });
+    var stored = window.__astrbotHostContext || {};
+    var next = Object.assign({}, stored, context || {});
+    if (context && context.view === undefined && stored.view) { next.view = stored.view; }
+    window.__astrbotHostContext = next;
+    post({ kind: "context", context: next });
   }
   window.__astrbotPushContext = pushContext;
+  window.__astrbotViewSnapshot = function (snapshot) {
+    pushContext({ view: snapshot });
+  };
   if (window.__astrbotHostInstalled) {
     pushContext(window.__astrbotHostContext || {});
     return;
@@ -715,6 +886,12 @@ private val HOST_JS: String = """
         );
         var parsed = JSON.parse(raw);
         respond(requestId, !!parsed.ok, parsed.ok ? parsed.data : parsed.error);
+        return;
+      }
+      if (data.action === "view:action") {
+        var raw = window.AstrBotHost.viewAction(JSON.stringify(data.input || {}));
+        var parsed = JSON.parse(raw);
+        respond(requestId, !!parsed.ok, parsed.ok ? undefined : parsed.error);
         return;
       }
       respond(requestId, false, "UNSUPPORTED_CAPABILITY: " + String(data.action || ""));

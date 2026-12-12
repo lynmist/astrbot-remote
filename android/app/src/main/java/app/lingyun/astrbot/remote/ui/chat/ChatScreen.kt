@@ -53,6 +53,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun ChatScreen(
     onOpenConnections: () -> Unit,
+    onOpenView: (String) -> Unit,
     viewModel: ChatViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -150,6 +151,7 @@ fun ChatScreen(
                         message = message,
                         onClick = { viewModel.quote(message) },
                         loadImage = viewModel::image,
+                        onOpenView = onOpenView,
                     )
                 }
                 item {
@@ -455,6 +457,7 @@ private fun MessageRow(
     message: ChatViewModel.UiMessage,
     onClick: () -> Unit,
     loadImage: suspend (String) -> ImageBitmap?,
+    onOpenView: (String) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     Column(
@@ -527,6 +530,11 @@ private fun MessageRow(
                     fontFamily = FontFamily.Monospace,
                     color = colors.onSurfaceVariant,
                 )
+            }
+        }
+        message.views.forEach { viewId ->
+            TextButton(onClick = { onOpenView(viewId) }) {
+                Text("交互卡片", fontSize = 11.sp)
             }
         }
         Spacer(Modifier.height(8.dp))

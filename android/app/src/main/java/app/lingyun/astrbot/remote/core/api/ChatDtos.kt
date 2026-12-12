@@ -2,6 +2,7 @@ package app.lingyun.astrbot.remote.core.api
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 
 /**
@@ -39,6 +40,24 @@ data class ChatMessage(
     @SerialName("sender_name") val senderName: String? = null,
     @SerialName("created_at") val createdAt: String? = null,
     val content: JsonObject = JsonObject(emptyMap()),
+)
+
+/**
+ * `GET /chat/views/{view_id}`：交互卡片。`html` 是视图源文件，`base_url` 是带路径令牌的基址
+ * （相对资源沿它解析），`data` / `revision` 是快照，`context` 是插件名、标题与 i18n。
+ */
+@Serializable
+data class ChatViewPayload(
+    val id: String = "",
+    val name: String = "",
+    val target: String = "",
+    val data: JsonElement? = null,
+    val revision: Int? = null,
+    val text: String? = null,
+    val context: JsonObject? = null,
+    val html: String? = null,
+    @SerialName("base_url") val baseUrl: String? = null,
+    @SerialName("view_metadata") val viewMetadata: JsonObject? = null,
 )
 
 /**

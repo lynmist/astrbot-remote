@@ -22,6 +22,9 @@ interface ChatEndpoints {
     /** 配置档列表；`id = "default"` 表示服务端当前配置，发消息时不必带 config_id。 */
     suspend fun chatConfigs(): List<ChatConfig>
 
+    /** 交互卡片：HTML、令牌基址、上下文与当前快照；动作走 `POST /chat/views/{id}/actions`。 */
+    suspend fun chatView(viewId: String): ChatViewPayload
+
     /** 已配置的平台适配器 id；离线也算，真正发送时服务端才校验是否在跑。 */
     suspend fun imBots(): List<String>
 
@@ -77,6 +80,12 @@ internal class ChatApi(private val client: AstrClient) : ChatEndpoints {
         serializer = ChatConfigsPayload.serializer(),
         scope = "chat",
     ).configs
+
+    override suspend fun chatView(viewId: String): ChatViewPayload = client.get(
+        path = "api/v1/chat/views/${pathSegment(viewId)}",
+        serializer = ChatViewPayload.serializer(),
+        scope = "chat",
+    )
 
     override suspend fun imBots(): List<String> = client.get(
         path = "api/v1/im/bots",

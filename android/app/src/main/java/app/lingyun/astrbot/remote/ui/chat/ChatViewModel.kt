@@ -65,6 +65,8 @@ class ChatViewModel @Inject constructor(
         val reasoning: String?,
         val tools: List<String>,
         val attachments: List<UiAttachment> = emptyList(),
+        /** 消息里的交互卡片 id；卡片本身按 id 从 `/chat/views/{id}` 拉。 */
+        val views: List<String> = emptyList(),
     )
 
     /** 流式输出单独一条 StateFlow：刷 token 时不让消息列表跟着重组。 */
@@ -560,6 +562,12 @@ class ChatViewModel @Inject constructor(
             else UiAttachment(id = id, name = name, image = type == "image")
         }
 
+        val views = parts.mapNotNull { part ->
+            val obj = part as? JsonObject ?: return@mapNotNull null
+            if (JsonTree.stringOf(obj["type"]) != "view") return@mapNotNull null
+            JsonTree.stringOf(obj["id"]).takeIf { it.isNotBlank() }
+        }
+
         return UiMessage(
             id = message.id,
             mine = JsonTree.stringOf(content["type"]) == "user",
@@ -568,6 +576,7 @@ class ChatViewModel @Inject constructor(
             reasoning = reasoning,
             tools = tools,
             attachments = attachments,
+            views = views,
         )
     }
 

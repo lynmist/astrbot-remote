@@ -54,6 +54,7 @@ import app.lingyun.astrbot.remote.ui.adapters.AdaptersScreen
 import app.lingyun.astrbot.remote.ui.apikeys.ApiKeysScreen
 import app.lingyun.astrbot.remote.ui.backups.BackupsScreen
 import app.lingyun.astrbot.remote.ui.chat.ChatScreen
+import app.lingyun.astrbot.remote.ui.chat.ChatViewScreen
 import app.lingyun.astrbot.remote.ui.commands.CommandsScreen
 import app.lingyun.astrbot.remote.ui.connections.ConnectionEditorScreen
 import app.lingyun.astrbot.remote.ui.connections.ConnectionsScreen
@@ -137,7 +138,22 @@ fun AstrBotApp(
                     onOpenConnections = {
                         nav.navigate("links") { launchSingleTop = true }
                     },
+                    onOpenView = { viewId ->
+                        nav.navigate("chat-view?id=${Uri.encode(viewId)}")
+                    },
                 )
+            }
+            composable(
+                route = "chat-view?id={id}",
+                arguments = listOf(
+                    navArgument("id") {
+                        type = NavType.StringType
+                        nullable = true
+                        defaultValue = ""
+                    },
+                ),
+            ) { entry ->
+                ChatViewScreen(viewId = entry.arguments?.getString("id").orEmpty())
             }
             composable("manage") {
                 ManageScreen(onOpen = { entry -> nav.navigate(entry.route) })

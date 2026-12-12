@@ -43,8 +43,7 @@ App 直接把宿主 JS 注入页面本身（页面里 `window.parent === window`
 转成 multipart `file` 字段，上限 16 MB；下载由原生写进系统下载目录（MediaStore，文件名取
 `Content-Disposition`），返回 `{filename}`。
 
-未支持（返回 `UNSUPPORTED_CAPABILITY`）：`chat:fill` / `chat:send`（工作台专用）、
-`view.action`（消息卡片专用）。
+未支持（返回 `UNSUPPORTED_CAPABILITY`）：`chat:fill` / `chat:send`（工作台专用）。
 
 ## 主题与语言（按 AstrBot 规范）
 
@@ -70,6 +69,23 @@ App 不重载 WebView，而是调用宿主脚本的 `__astrbotPushContext` 推�
   判断，匹配才 `proceed()`，否则取消并提示先去连接页信任证书。系统 CA 走默认校验。
 - `shouldOverrideUrlLoading`：同 host 留在 WebView，外链交给系统浏览器；`file://` / `content://` 不加载。
 - WebView 关掉了文件访问与 content 访问，只开 JS 与 DOM storage。
+
+## 交互卡片（初步）
+
+聊天消息 `content.message[]` 里的 `{type:"view", id}` 现在会在消息行显示「交互卡片」入口，
+点开是全屏的 `ChatViewScreen`。数据来自 `GET /api/v1/chat/views/{id}`：
+
+- `html` 是视图源文件，`base_url` 是带路径令牌的资源基址；App 把 bridge SDK 脚本按 `base_url`
+  里的令牌补进 HTML，再用 `loadDataWithBaseURL` 加载，相对资源沿令牌前缀解析。
+- `data` / `revision` 组成快照，作为 `context.view` 注入 bridge；`target` 固定 `chat_message`。
+- 动作：页面 `view.action(actionId, data)` → bridge 的 `view:action` → 原生 `POST /chat/views/{id}/actions`
+  （`action_id` / `interaction_id` / `expected_revision` / `data`）→ 立刻返回，让页面 Promise 结束；
+  后台线程轮询 `GET /chat/views/{id}/actions/{interaction_id}`，完成后重新 `GET /chat/views/{id}`，
+  用 `{kind:"context", context:{view:snapshot}}` 把新快照推回页面（`view.subscribe` 会收到）。
+- `409 REVISION_CONFLICT` 响应里的 `snapshot` 也会推回页面，避免页面拿着旧 revision 继续操作。
+
+限制：卡片是全屏页而不是消息内嵌；聊天 SSE 的实时快照还没接（只有动作后主动刷新）；卡片高度不做
+WebView 自适应。这三点在 `docs/m4-gaps.md` 里也记着。
 
 ## 已知限制 / 下一步
 
