@@ -4,6 +4,7 @@ import android.content.Context
 import app.lingyun.astrbot.remote.core.auth.KeystoreSecretBox
 import app.lingyun.astrbot.remote.core.auth.SecretBox
 import app.lingyun.astrbot.remote.core.net.AstrClient
+import app.lingyun.astrbot.remote.core.notify.NotifyPrefs
 import app.lingyun.astrbot.remote.core.profile.DataStoreStringStore
 import app.lingyun.astrbot.remote.core.profile.ProfileStore
 import app.lingyun.astrbot.remote.core.profile.StringStore
@@ -40,6 +41,10 @@ object AppModule {
         box: SecretBox,
         json: Json,
     ): ProfileStore = ProfileStore(store, box, json)
+
+    @Provides
+    @Singleton
+    fun provideNotifyPrefs(store: StringStore): NotifyPrefs = NotifyPrefs(store)
 
     @Provides
     @Singleton

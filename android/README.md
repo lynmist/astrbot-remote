@@ -68,6 +68,7 @@ CI 在 assemble 之前先跑这段，失败时把测试报告作为 artifact 上
 - `docs/m1-m3-gaps.md`：M1–M3 缺口与时间线
 - `docs/m4-gaps.md`：M4–M6 缺口、工程债与已知边界
 - `docs/m6-plugin-views.md`：插件页面 WebView、bridge 协议与限制
+- `docs/m6-notifications.md`：定时任务失败通知、WorkManager 轮询与权限
 - `docs/plugin-config-and-neo.md`：插件配置字段（dict / template_list / file）与 Neo 技能
 
 ## 路线
@@ -80,7 +81,8 @@ CI 在 assemble 之前先跑这段，失败时把测试报告作为 artifact 上
 - M4.5 消息推送（完成：`/im/bots` 选平台、群聊/私聊、umo 拼接、`POST /im/messages` 发纯文本）
 - M5 系统页（完成，管理页 10–20：日志 + 实时 tail + 导出 ZIP + TRACE 开关、定时任务、API Key、备份导出/下载/预检查/导入/上传、对话记录（含 JSONL 导出）、系统配置、配置档内容与路由、命令、调用链、会话规则/分组、知识库；更新暂不做）
 - M6 插件页面（初步完成：插件详情列 `target=plugin_page` 的视图、WebView 加载带路径令牌的 `content_path`、自建 bridge 宿主支持 `api:get` / `api:post` / SSE / 文件上传下载、聊天交互卡片内嵌/全屏并执行动作、主题/深浅色跟随 App 主题并按 AstrBot 的 `theme` query + bridge context 传递、证书指纹校验与失败重试；常驻工作台与聊天 SSE 实时快照未做）
-- M6 其余：消息交互卡片、通知、签名发布
+- M6 通知（初步完成：关于页「定时任务通知」开关，Android 13+ 请求 `POST_NOTIFICATIONS`，WorkManager 最短 15 分钟轮询 `/cron/jobs`，按 `job_id@last_run_at` 去重后发本地通知；聊天新消息/长任务/实时事件未接）
+- M6 其余：常驻工作台、交互卡片实时快照、正式签名与发布
 
 ## 许可
 

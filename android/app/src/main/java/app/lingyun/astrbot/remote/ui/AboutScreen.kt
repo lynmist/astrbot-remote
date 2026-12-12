@@ -1,5 +1,10 @@
 package app.lingyun.astrbot.remote.ui
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -17,18 +22,21 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.core.content.ContextCompat
 import app.lingyun.astrbot.remote.BuildConfig
 import app.lingyun.astrbot.remote.ui.theme.AstrDivider
 
@@ -43,6 +51,12 @@ fun AboutScreen(
     val colors = MaterialTheme.colorScheme
     val uri = LocalUriHandler.current
     val ui by viewModel.state.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val notificationPermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) viewModel.setNotifyEnabled(true)
+    }
 
     LazyColumn(
         modifier = Modifier
@@ -99,6 +113,27 @@ fun AboutScreen(
             )
         }
 
+        item { SectionLabel("通知") }
+        item {
+            NotificationRow(
+                enabled = ui.notifyEnabled,
+                note = ui.notifyStatus,
+                onCheckedChange = { checked ->
+                    val needsPermission = checked &&
+                        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                        ContextCompat.checkSelfPermission(
+                            context,
+                            Manifest.permission.POST_NOTIFICATIONS,
+                        ) != PackageManager.PERMISSION_GRANTED
+                    if (needsPermission) {
+                        notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    } else {
+                        viewModel.setNotifyEnabled(checked)
+                    }
+                },
+            )
+        }
+
         item { SectionLabel("其他") }
         item {
             ActionRow("开源许可", "AGPL-3.0") {
@@ -122,6 +157,38 @@ fun AboutScreen(
             Spacer(Modifier.height(28.dp))
         }
     }
+}
+
+@Composable
+private fun NotificationRow(
+    enabled: Boolean,
+    note: String?,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = "定时任务通知",
+                fontSize = 13.sp,
+                color = colors.onBackground,
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = note ?: "任务失败时发系统通知；15 分钟检查一次，不常驻后台",
+                fontSize = 10.5.sp,
+                lineHeight = 16.sp,
+                color = colors.onSurfaceVariant,
+            )
+        }
+        Switch(checked = enabled, onCheckedChange = onCheckedChange)
+    }
+    RowDivider()
 }
 
 @Composable
