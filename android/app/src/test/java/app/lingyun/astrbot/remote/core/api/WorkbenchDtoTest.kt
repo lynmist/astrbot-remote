@@ -19,7 +19,7 @@ class WorkbenchDtoTest {
         )
 
         assertEquals(1, views.size)
-        assertEquals("dashboard", views[0].displayTitle)
+        assertEquals("仪表盘", views[0].displayTitle)
         assertEquals("演示插件", views[0].pluginTitle)
         assertEquals("astrbot_plugin_demo", views[0].pluginName)
     }
