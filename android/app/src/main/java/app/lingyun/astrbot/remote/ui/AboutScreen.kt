@@ -113,7 +113,8 @@ fun AboutScreen(
             )
         }
 
-        item { SectionLabel("通知") }        item {
+        item { SectionLabel("通知") }
+        item {
             NotificationRow(
                 enabled = ui.notifyEnabled,
                 note = ui.notifyStatus,

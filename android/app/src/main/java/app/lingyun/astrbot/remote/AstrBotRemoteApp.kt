@@ -1,17 +1,17 @@
 package app.lingyun.astrbot.remote
 
 import android.app.Application
-import androidx.hilt.EntryPoint
-import androidx.hilt.InstallIn
-import androidx.hilt.android.EntryPointAccessors
-import androidx.hilt.components.SingletonComponent
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
 import app.lingyun.astrbot.remote.core.notify.AppForegroundState
 import app.lingyun.astrbot.remote.core.notify.NotifyPrefs
 import app.lingyun.astrbot.remote.core.notify.NotifyScheduler
+import dagger.hilt.EntryPoint
+import dagger.hilt.InstallIn
+import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.android.HiltAndroidApp
+import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
