@@ -21,6 +21,7 @@ import app.lingyun.astrbot.remote.ui.common.NO_CONNECTION
 import app.lingyun.astrbot.remote.ui.common.apiCall
 import app.lingyun.astrbot.remote.ui.common.displayMessage
 import app.lingyun.astrbot.remote.ui.common.launchApi
+import app.lingyun.astrbot.remote.ui.plugins.PluginPageSession
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -104,6 +105,18 @@ class ChatViewModel @Inject constructor(
 
     private val _stream = MutableStateFlow(StreamState())
     val stream: StateFlow<StreamState> = _stream
+
+    /** 消息内嵌的交互卡片：同一个 view id 只拉一次，滚动回来直接用缓存。 */
+    private val viewPages = mutableMapOf<String, PluginPageSession>()
+
+    suspend fun viewPage(viewId: String): PluginPageSession? {
+        viewPages[viewId]?.let { return it }
+        val loaded = apiCall {
+            val payload = requireApi().chatView(viewId)
+            chatViewPage(payload, requireSession(), viewId)
+        }
+        return loaded.getOrNull()?.also { viewPages[viewId] = it }
+    }
 
     private val images = AttachmentImages()
 

@@ -56,7 +56,8 @@ AstrBot 4.30.3 的插件页面主题走两条通道，App 两边都照做：
    App 的宿主再补 `themeColors`（键对齐 bridge 消费的 `--astrbot-color-*`：`primary` / `secondary` /
    `on-primary` / `primaryText` / `secondaryText` / `background` / `surface` / `border` / `error`）。
 
-App 侧的深浅色来自 `isSystemInDarkTheme()`，和 `AstrBotTheme` 用同一来源。系统主题在页面打开期间变化时，
+App 侧的深浅色来自 `LocalDarkTheme`（跟随系统 / 手动浅色 / 手动深色，和 `AstrBotTheme` 用同一来源），
+WebView 里的插件页和交互卡片都读它，而不是各自调 `isSystemInDarkTheme()`。系统主题在页面打开期间变化时，
 App 不重载 WebView，而是调用宿主脚本的 `__astrbotPushContext` 推一份新 context，bridge 会自己更新
 `data-theme`、`color-scheme` 和 CSS tokens。`i18n` 故意不覆盖：服务端 initial context 里已经带了插件翻译，
 宿主 context 里省略这个键，bridge 的合并逻辑会保留它。语言固定 `zh-CN`（App 界面本身是中文），
@@ -72,8 +73,8 @@ App 不重载 WebView，而是调用宿主脚本的 `__astrbotPushContext` 推�
 
 ## 交互卡片（初步）
 
-聊天消息 `content.message[]` 里的 `{type:"view", id}` 现在会在消息行显示「交互卡片」入口，
-点开是全屏的 `ChatViewScreen`。数据来自 `GET /api/v1/chat/views/{id}`：
+聊天消息 `content.message[]` 里的 `{type:"view", id}` 现在会直接在消息里内嵌一张 260dp 高的卡片
+（WebView 内部滚动），卡片下方有「全屏」入口；复杂卡片建议全屏看。数据来自 `GET /api/v1/chat/views/{id}`：
 
 - `html` 是视图源文件，`base_url` 是带路径令牌的资源基址；App 把 bridge SDK 脚本按 `base_url`
   里的令牌补进 HTML，再用 `loadDataWithBaseURL` 加载，相对资源沿令牌前缀解析。
@@ -84,8 +85,9 @@ App 不重载 WebView，而是调用宿主脚本的 `__astrbotPushContext` 推�
   用 `{kind:"context", context:{view:snapshot}}` 把新快照推回页面（`view.subscribe` 会收到）。
 - `409 REVISION_CONFLICT` 响应里的 `snapshot` 也会推回页面，避免页面拿着旧 revision 继续操作。
 
-限制：卡片是全屏页而不是消息内嵌；聊天 SSE 的实时快照还没接（只有动作后主动刷新）；卡片高度不做
-WebView 自适应。这三点在 `docs/m4-gaps.md` 里也记着。
+限制：卡片固定 260dp 高、内部滚动，不做 WebView 自适应高度；每个可见卡片会有一个 WebView，
+长会话里大量卡片可能偏重，所以另留「全屏」入口。聊天 SSE 的实时快照还没接（只有动作后主动刷新）。
+这几点在 `docs/m4-gaps.md` 里也记着。
 
 ## 已知限制 / 下一步
 

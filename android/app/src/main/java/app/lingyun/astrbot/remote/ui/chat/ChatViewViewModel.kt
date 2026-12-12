@@ -1,7 +1,6 @@
 package app.lingyun.astrbot.remote.ui.chat
 
 import androidx.lifecycle.viewModelScope
-import app.lingyun.astrbot.remote.core.net.AstrException
 import app.lingyun.astrbot.remote.core.profile.ProfileStore
 import app.lingyun.astrbot.remote.ui.common.ConnectionAwareViewModel
 import app.lingyun.astrbot.remote.ui.common.apiCall
@@ -12,9 +11,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.contentOrNull
 import okhttp3.OkHttpClient
 import javax.inject.Inject
 
@@ -43,31 +39,8 @@ class ChatViewViewModel @Inject constructor(
         _state.update { it.copy(loading = true, error = null) }
         viewModelScope.launch {
             val loaded = apiCall {
-                val api = requireApi()
-                val payload = api.chatView(viewId)
-                val contentPath = payload.baseUrl?.takeIf { it.isNotBlank() }
-                    ?: throw AstrException.ApiError("卡片没有资源地址")
-                val html = payload.html?.takeIf { it.isNotBlank() }
-                    ?: throw AstrException.ApiError("卡片没有 HTML")
-                val context = payload.context
-                val session = requireSession()
-                PluginPageSession(
-                    pluginId = context.string("pluginName") ?: payload.name,
-                    pluginTitle = context.string("displayName") ?: payload.name,
-                    viewName = context.string("pageName") ?: payload.name,
-                    viewTitle = context.string("pageTitle") ?: payload.name,
-                    contentPath = contentPath,
-                    baseUrl = session.baseUrl,
-                    headers = session.headers,
-                    http = session.http,
-                    certFingerprint = session.profile.certFingerprint,
-                    target = "chat_message",
-                    inlineHtml = html,
-                    viewId = payload.id.ifBlank { viewId },
-                    viewData = payload.data,
-                    viewRevision = payload.revision,
-                    i18n = context?.get("i18n") as? JsonObject,
-                )
+                val payload = requireApi().chatView(viewId)
+                chatViewPage(payload, requireSession(), viewId)
             }
             _state.update { current ->
                 loaded.fold(
@@ -82,6 +55,3 @@ class ChatViewViewModel @Inject constructor(
         }
     }
 }
-
-private fun JsonObject?.string(key: String): String? =
-    (this?.get(key) as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }

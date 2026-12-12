@@ -1,6 +1,5 @@
 package app.lingyun.astrbot.remote.ui.chat
 
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -24,6 +23,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.lingyun.astrbot.remote.ui.common.RetryRow
 import app.lingyun.astrbot.remote.ui.plugins.PluginPageWebView
 import app.lingyun.astrbot.remote.ui.theme.AstrDivider
+import app.lingyun.astrbot.remote.ui.theme.LocalDarkTheme
 
 /** 交互卡片的独立页面；webview 宿主的主题/动作/证书逻辑和插件页共用。 */
 @Composable
@@ -33,7 +33,7 @@ fun ChatViewScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val colors = MaterialTheme.colorScheme
-    val dark = isSystemInDarkTheme()
+    val dark = LocalDarkTheme.current
     val page = state.page
 
     LaunchedEffect(viewId) { viewModel.load(viewId) }

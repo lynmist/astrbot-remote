@@ -4,6 +4,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -24,6 +25,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -48,6 +50,9 @@ import app.lingyun.astrbot.remote.ui.common.RetryRow
 import app.lingyun.astrbot.remote.ui.common.readUriBytes
 import app.lingyun.astrbot.remote.ui.theme.AstrDivider
 import app.lingyun.astrbot.remote.ui.theme.AstrLine
+import app.lingyun.astrbot.remote.ui.theme.LocalDarkTheme
+import app.lingyun.astrbot.remote.ui.plugins.PluginPageSession
+import app.lingyun.astrbot.remote.ui.plugins.PluginPageWebView
 import kotlinx.coroutines.launch
 
 @Composable
@@ -151,6 +156,7 @@ fun ChatScreen(
                         message = message,
                         onClick = { viewModel.quote(message) },
                         loadImage = viewModel::image,
+                        loadView = viewModel::viewPage,
                         onOpenView = onOpenView,
                     )
                 }
@@ -457,6 +463,7 @@ private fun MessageRow(
     message: ChatViewModel.UiMessage,
     onClick: () -> Unit,
     loadImage: suspend (String) -> ImageBitmap?,
+    loadView: suspend (String) -> PluginPageSession?,
     onOpenView: (String) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -533,12 +540,81 @@ private fun MessageRow(
             }
         }
         message.views.forEach { viewId ->
-            TextButton(onClick = { onOpenView(viewId) }) {
-                Text("交互卡片", fontSize = 11.sp)
-            }
+            InlineChatView(
+                viewId = viewId,
+                loadView = loadView,
+                onOpenFull = onOpenView,
+            )
         }
         Spacer(Modifier.height(8.dp))
         AstrDivider(AstrLine.FAINT)
+    }
+}
+
+/** 消息里的交互卡片：默认内嵌一个固定高度的 WebView，复杂卡片再点「全屏」。 */
+@Composable
+private fun InlineChatView(
+    viewId: String,
+    loadView: suspend (String) -> PluginPageSession?,
+    onOpenFull: (String) -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val dark = LocalDarkTheme.current
+    var page by remember(viewId) { mutableStateOf<PluginPageSession?>(null) }
+    var failed by remember(viewId) { mutableStateOf(false) }
+    var reload by remember(viewId) { mutableIntStateOf(0) }
+
+    LaunchedEffect(viewId, reload) {
+        failed = false
+        page = loadView(viewId)
+        failed = page == null
+    }
+
+    val loaded = page
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 6.dp),
+    ) {
+        when {
+            loaded != null -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(260.dp),
+                ) {
+                    PluginPageWebView(
+                        session = loaded,
+                        dark = dark,
+                        revision = 0,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Spacer(Modifier.weight(1f))
+                    TextButton(onClick = { onOpenFull(viewId) }) {
+                        Text("全屏", fontSize = 11.sp)
+                    }
+                }
+            }
+
+            failed -> Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = "交互卡片不可用",
+                    fontSize = 11.sp,
+                    color = colors.error,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = { reload += 1 }) { Text("重试", fontSize = 11.sp) }
+            }
+
+            else -> Text(
+                text = "读取交互卡片…",
+                fontSize = 11.sp,
+                color = colors.onSurfaceVariant,
+                modifier = Modifier.padding(vertical = 6.dp),
+            )
+        }
     }
 }
 
