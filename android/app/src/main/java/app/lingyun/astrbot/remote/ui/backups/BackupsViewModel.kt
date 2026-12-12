@@ -82,9 +82,10 @@ class BackupsViewModel @Inject constructor(
         ) {
             val api = requireApi()
             val taskId = api.createBackup()
-            notifyPrefs.addPendingBackupTask(taskId)
+            val token = backupToken(taskId)
+            notifyPrefs.addPendingBackupTask(token)
             _state.update { it.copy(message = "已提交导出任务") }
-            followTask(api, taskId)
+            followTask(api, taskId, token)
         }
     }
 
@@ -116,9 +117,10 @@ class BackupsViewModel @Inject constructor(
         ) {
             val api = requireApi()
             val taskId = api.importBackup(filename)
-            notifyPrefs.addPendingBackupTask(taskId)
+            val token = backupToken(taskId)
+            notifyPrefs.addPendingBackupTask(token)
             _state.update { it.copy(message = "已提交导入任务") }
-            followTask(api, taskId)
+            followTask(api, taskId, token)
         }
     }
 
@@ -217,7 +219,10 @@ class BackupsViewModel @Inject constructor(
         }
     }
 
-    private suspend fun followTask(api: AstrApi, taskId: String) {
+    private suspend fun backupToken(taskId: String): String =
+        "${ActiveConnection.profile(store)?.id.orEmpty()}|$taskId"
+
+    private suspend fun followTask(api: AstrApi, taskId: String, token: String) {
         repeat(120) {
             delay(1_500)
             val task = apiCall { api.backupTask(taskId) }.getOrNull()
@@ -228,7 +233,7 @@ class BackupsViewModel @Inject constructor(
             _state.update { it.copy(task = task) }
             if (task.done) {
                 // 界面里已经看到结果，别让后台 Worker 再补一条过期通知。
-                notifyPrefs.removePendingBackupTask(taskId)
+                notifyPrefs.removePendingBackupTask(token)
                 val ok = task.status == "completed"
                 _state.update {
                     it.copy(

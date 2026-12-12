@@ -15,6 +15,7 @@ import app.lingyun.astrbot.remote.core.net.AttachmentImages
 import app.lingyun.astrbot.remote.core.net.FileUploader
 import app.lingyun.astrbot.remote.core.net.PinnedTls
 import app.lingyun.astrbot.remote.core.net.SseClient
+import app.lingyun.astrbot.remote.core.notify.NotifyPrefs
 import app.lingyun.astrbot.remote.core.profile.ProfileStore
 import app.lingyun.astrbot.remote.ui.common.ConnectionAwareViewModel
 import app.lingyun.astrbot.remote.ui.common.NO_CONNECTION
@@ -49,6 +50,7 @@ class ChatViewModel @Inject constructor(
     store: ProfileStore,
     http: OkHttpClient,
     private val chatBridge: ChatBridge,
+    private val notifyPrefs: NotifyPrefs,
 ) : ConnectionAwareViewModel(store, http) {
 
     /** Compose 需要它稳定，流式刷新时才不会把已有消息整列重绘。 */
@@ -88,6 +90,8 @@ class ChatViewModel @Inject constructor(
         val locked: Boolean = false,
         val error: String? = null,
         val draft: String = "",
+        /** 工作台 chat.fill 的待消费文本；聊天页 composer 是本地状态，靠它同步。 */
+        val pendingFill: String? = null,
         val sending: Boolean = false,
         val quote: UiMessage? = null,
         val attachment: Attachment? = null,
@@ -110,15 +114,16 @@ class ChatViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
+            _state.collect { state ->
+                chatBridge.updateState(state.activeSession?.id, state.sending)
+            }
+        }
+        viewModelScope.launch {
             chatBridge.commands.collect { command ->
                 when (command) {
                     is ChatBridge.Command.Fill -> _state.update { current ->
                         current.copy(
-                            draft = if (current.draft.isBlank()) {
-                                command.text
-                            } else {
-                                current.draft + command.text
-                            },
+                            pendingFill = current.pendingFill.orEmpty() + command.text,
                         )
                     }
 
@@ -196,6 +201,11 @@ class ChatViewModel @Inject constructor(
                 _state.update { it.copy(loading = false, error = failure.displayMessage("读取会话失败")) }
                 return@launch
             }
+
+            // 聊天页打开/刷新过的会话就算已读，后台 Worker 不再提醒。
+            notifyPrefs.mergeChatSeen(
+                page.sessions.associate { session -> session.id to session.updatedAt.orEmpty() },
+            )
 
             val active = _state.value.activeSession
                 ?.takeIf { current -> page.sessions.any { it.id == current.id } }
@@ -296,6 +306,10 @@ class ChatViewModel @Inject constructor(
 
     fun clearAttachment() {
         _state.update { it.copy(attachment = null) }
+    }
+
+    fun consumeFill() {
+        _state.update { it.copy(pendingFill = null) }
     }
 
     /**

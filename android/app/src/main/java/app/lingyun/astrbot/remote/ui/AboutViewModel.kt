@@ -80,7 +80,7 @@ class AboutViewModel @Inject constructor(
             _state.update {
                 it.copy(
                     notifyStatus = if (enabled) {
-                        "后台每 15 分钟检查一次定时任务失败"
+                        "后台每 15 分钟检查一次：定时任务失败、备份完成、会话新消息"
                     } else {
                         null
                     },

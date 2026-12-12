@@ -9,8 +9,8 @@
 | M4 聊天 | 可用但有深度缺口 | 会话/历史/发送/流式/停止/续传/附件/引用/配置/图片都通了；编辑、重新生成、线程、项目、批量删除、转写、历史分页未接 |
 | M4.5 消息推送 | 可用 | 管理页 09，`/im/bots` + `/im/messages` |
 | M5 系统页 | 完成（可选深水区除外） | 管理页 10–20 全部可用；会话 overrides 编辑器、知识库检索/分块、备份分片、runtime/T2I/Agent 配置未接；**更新按要求不做** |
-| M6 插件页面 | 初步完成 | 插件详情列独立视图，WebView 加载路径令牌页面，自建 bridge 宿主支持 `api:get` / `api:post` / SSE / 文件上传下载，证书指纹校验；主题/深浅色按 AstrBot 的 `theme` query + bridge context 传递，且跟随 App 的手动主题；聊天交互卡片可内嵌（固定高度）或全屏打开并执行 `view.action`，快照 15 秒轮询；工作台 launcher + `chat.fill`/`chat.send` 已接 |
-| M6 通知 | 初步完成 | 定时任务失败、备份导出/导入完成、会话新消息的本地通知：关于页开关 + `POST_NOTIFICATIONS`，WorkManager 最短 15 分钟轮询；定时任务按 `job_id@last_run_at` 去重，备份/聊天在前台只更新状态不发通知；更新等其它长任务未接 |
+| M6 插件页面 | 完成（真机未验证） | 插件详情列独立视图，WebView 加载路径令牌页面，自建 bridge 宿主支持 `api:get` / `api:post` / SSE / 文件上传下载，证书指纹校验；主题/深浅色按 AstrBot 的 `theme` query + bridge context 传递，且跟随 App 的手动主题；聊天交互卡片可内嵌（固定高度）或全屏打开并执行 `view.action`，快照 15 秒轮询；工作台 launcher + `chat.fill`/`chat.send` 已接 |
+| M6 通知 | 完成（真机未验证） | 定时任务失败、备份导出/导入完成、会话新消息的本地通知：关于页开关 + `POST_NOTIFICATIONS`，WorkManager 最短 15 分钟轮询，启动时补排；定时任务按 `job_id@last_run_at` 去重，备份按 `profile_id|task_id`，聊天前台跳过且不推进基线；更新等其它长任务未接 |
 | 发布 | 未开始 | release APK 仍用 CI 缓存的 debug keystore 签名，缓存丢失即换签名，不能覆盖升级 |
 
 ## M4：聊天页还没接
@@ -69,12 +69,12 @@
 | T2I 模板 | `/t2i/templates` CRUD、`/t2i/templates/active`、`reset` | config | 模板是 HTML + 变量，编辑体验接近代码编辑器 |
 | Agent 配置 | `/agent-configs` CRUD、`/agent-runtimes` | config | runtime 列表由服务端给，表单按 runtime 变化 |
 
-## M6：WebView 与通知（发布除外）
+## M6：WebView 与通知（发布除外，真机未验证）
 
 - **插件页面（完成）**：`GET /plugins/{id}/views` 列入口，`/plugins/{id}/views/{name}` 取带路径令牌的 `content_path`；插件详情出现「插件页面」入口，WebView 直接加载令牌地址。自建 bridge 宿主支持 `api:get` / `api:post` / SSE / 文件上传下载，凭据、证书固定、反代子路径都复用连接层；主题/深浅色按 `theme` query + bridge context 传递，并跟随 App 手动主题。
 - **交互卡片（完成）**：消息里的 `{type:"view", id}` 内嵌 260dp 卡片并可全屏；`view.action` 走 `POST /chat/views/{id}/actions`，后台轮询结果后把新快照推回；打开期间每 15 秒轮询一次快照。
 - **工作台（完成）**：聊天页「插件」进入 launcher，`target=chat_workbench_with_launcher` 的视图全屏打开；`chat.fill` 追加草稿，`chat.send` 只发文字并保留原草稿/附件。
-- **通知（完成）**：关于页开关；`POST_NOTIFICATIONS`；WorkManager 最短 15 分钟轮询 `/cron/jobs`、`/backups/tasks/{id}`、`/chat/sessions`；定时任务按 `job_id@last_run_at` 去重，备份/聊天在 App 前台时只更新基线不发通知。
+- **通知（完成，真机未验证）**：关于页开关；`POST_NOTIFICATIONS`；WorkManager 最短 15 分钟轮询 `/cron/jobs`、`/backups/tasks/{id}`、`/chat/sessions`，启动时按开关状态补排；定时任务按 `job_id@last_run_at` 去重，备份按 `profile_id|task_id` 且前台也提醒，聊天前台跳过且不推进基线。
 - **剩余：签名与发布**：release keystore、`versionCode` 递增策略、GitHub Release 上传 APK + 变更说明。当前 release APK 由 CI 缓存的 debug keystore 签名，缓存一丢签名就变，装上去不能覆盖升级。
 
 ## 跨模块工程债（2026-12-11 现状）

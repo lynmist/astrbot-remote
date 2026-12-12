@@ -113,8 +113,7 @@ fun AboutScreen(
             )
         }
 
-        item { SectionLabel("通知") }
-        item {
+        item { SectionLabel("通知") }        item {
             NotificationRow(
                 enabled = ui.notifyEnabled,
                 note = ui.notifyStatus,
@@ -174,13 +173,13 @@ private fun NotificationRow(
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = "定时任务通知",
+                text = "后台通知",
                 fontSize = 13.sp,
                 color = colors.onBackground,
             )
             Spacer(Modifier.height(4.dp))
             Text(
-                text = note ?: "任务失败时发系统通知；15 分钟检查一次，不常驻后台",
+                text = note ?: "定时任务失败、备份完成、会话新消息；15 分钟检查一次，不常驻后台",
                 fontSize = 10.5.sp,
                 lineHeight = 16.sp,
                 color = colors.onSurfaceVariant,

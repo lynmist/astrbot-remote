@@ -109,7 +109,7 @@ fun WorkbenchScreen(
                             .clickable { onOpenView(view.pluginName, view.name) }
                             .padding(horizontal = 20.dp, vertical = 12.dp),
                     ) {
-                        Text(view.displayTitle, fontSize = 14.sp, color = colors.onBackground)
+                        Text(view.displayTitleLocalized(), fontSize = 14.sp, color = colors.onBackground)
                         Spacer(Modifier.height(2.dp))
                         Text(
                             text = view.pluginTitle,

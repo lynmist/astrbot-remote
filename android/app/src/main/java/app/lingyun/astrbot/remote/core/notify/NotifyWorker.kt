@@ -20,6 +20,8 @@ import app.lingyun.astrbot.remote.core.api.BackupTask
 import app.lingyun.astrbot.remote.core.api.ChatSession
 import app.lingyun.astrbot.remote.core.api.CronJob
 import app.lingyun.astrbot.remote.core.conn.ActiveConnection
+import app.lingyun.astrbot.remote.core.conn.AstrSession
+import app.lingyun.astrbot.remote.core.net.AstrException
 import app.lingyun.astrbot.remote.core.profile.ProfileStore
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
@@ -49,7 +51,7 @@ class NotifyWorker(
             ?: return Result.success()
 
         checkCron(applicationContext, session.api, prefs)
-        checkBackupTasks(applicationContext, session.api, prefs)
+        checkBackupTasks(applicationContext, session, prefs)
         checkChatSessions(applicationContext, session.api, prefs)
         return Result.success()
     }
@@ -66,26 +68,35 @@ class NotifyWorker(
         prefs.setNotifiedFailures(failedCronTokens(jobs))
     }
 
-    private suspend fun checkBackupTasks(context: Context, api: AstrApi, prefs: NotifyPrefs) {
-        for (taskId in prefs.pendingBackupTasks()) {
-            val task = runCatching { api.backupTask(taskId) }.getOrNull() ?: continue
+    private suspend fun checkBackupTasks(context: Context, session: AstrSession, prefs: NotifyPrefs) {
+        for (token in prefs.pendingBackupTasks()) {
+            val profileId = token.substringBefore('|', "")
+            val taskId = token.substringAfter('|', "")
+            if (taskId.isBlank() || profileId != session.profile.id) continue
+            val task = try {
+                session.api.backupTask(taskId)
+            } catch (failure: Exception) {
+                // 任务被清理/服务器重启后 404，别让这个 id 永远留在 DataStore 里。
+                if (failure is AstrException.HttpFailure && failure.code == 404) {
+                    prefs.removePendingBackupTask(token)
+                }
+                continue
+            }
             if (!task.done) continue
-            // 前台时用户在界面里能直接看到结果，只在后台发通知。
-            if (!AppForegroundState.foreground) notifyBackupTask(context, task)
-            prefs.removePendingBackupTask(taskId)
+            notifyBackupTask(context, task)
+            prefs.removePendingBackupTask(token)
         }
     }
 
     private suspend fun checkChatSessions(context: Context, api: AstrApi, prefs: NotifyPrefs) {
+        // 前台时先不推进基线：用户可能只在别的页面，等退到后台再提醒。
+        if (AppForegroundState.foreground) return
         val sessions = runCatching { api.chatSessions().sessions }.getOrNull() ?: return
         val seen = prefs.chatSeen()
-        // 前台时用户就在看聊天，只记基线不发通知。
-        if (!AppForegroundState.foreground) {
-            val changed = newChatSessions(sessions, seen)
-            if (changed.isNotEmpty()) {
-                ensureChannel(context, CHAT_CHANNEL_ID, "聊天", "会话有新消息时提醒")
-                changed.forEach { session -> notifyChatMessage(context, session) }
-            }
+        val changed = newChatSessions(sessions, seen)
+        if (changed.isNotEmpty()) {
+            ensureChannel(context, CHAT_CHANNEL_ID, "聊天", "会话有新消息时提醒")
+            changed.forEach { session -> notifyChatMessage(context, session) }
         }
         prefs.setChatSeen(
             sessions.mapNotNull { session ->

@@ -12,8 +12,8 @@ WebUI 用 iframe + bridge 打开；App 这边用 WebView + 自建宿主做同一
 | 视图 HTML / 资源 | `content_path` 及其相对路径 | 路径令牌自鉴权，令牌与 Dashboard 会话同寿命，只作用于这个插件的这个视图 |
 | 插件 Web API | `/api/v1/plugins/extensions/{plugin}/{endpoint}` | 插件自定义 JSON；bridge 的 `endpoint` 是插件内相对路径 |
 
-`target` 只有 `plugin_page` 能在 App 里独立打开；`chat_message` / `chat_workbench*` 需要聊天宿主，
-不在本轮范围。
+`target` 的三种用法 App 都接了：`plugin_page` 从插件详情打开；`chat_message` 是聊天消息里的内嵌卡片；
+`chat_workbench_with_launcher` 从聊天页「插件」进入工作台。`chat_workbench`（不带 launcher）目前没有入口。
 
 ## 实现
 
@@ -43,7 +43,8 @@ App 直接把宿主 JS 注入页面本身（页面里 `window.parent === window`
 转成 multipart `file` 字段，上限 16 MB；下载由原生写进系统下载目录（MediaStore，文件名取
 `Content-Disposition`），返回 `{filename}`。
 
-未支持（返回 `UNSUPPORTED_CAPABILITY`）：`chat:fill` / `chat:send`（工作台专用）。
+`view.action` 只在聊天卡片宿主（`target=chat_message`）下启用；独立页/工作台没有卡片快照，
+调用会返回 `UNSUPPORTED_CAPABILITY`。`chat.fill` / `chat.send` 只在工作台宿主下启用。
 
 ## 主题与语言（按 AstrBot 规范）
 
@@ -59,9 +60,10 @@ AstrBot 4.30.3 的插件页面主题走两条通道，App 两边都照做：
 App 侧的深浅色来自 `LocalDarkTheme`（跟随系统 / 手动浅色 / 手动深色，和 `AstrBotTheme` 用同一来源），
 WebView 里的插件页和交互卡片都读它，而不是各自调 `isSystemInDarkTheme()`。系统主题在页面打开期间变化时，
 App 不重载 WebView，而是调用宿主脚本的 `__astrbotPushContext` 推一份新 context，bridge 会自己更新
-`data-theme`、`color-scheme` 和 CSS tokens。`i18n` 故意不覆盖：服务端 initial context 里已经带了插件翻译，
-宿主 context 里省略这个键，bridge 的合并逻辑会保留它。语言固定 `zh-CN`（App 界面本身是中文），
-与服务端 entry config 默认的 `Accept-Language` 一致。
+`data-theme`、`color-scheme` 和 CSS tokens。`i18n` 的处理分两种：独立页不覆盖，服务端 initial context
+里已经带了插件翻译；工作台和聊天卡片会把插件 i18n 一起放进 context（它们自己注入 SDK，服务端不会
+再给这份 context）。语言固定 `zh-CN`（App 界面本身是中文），与服务端 entry config 默认的
+`Accept-Language` 一致。
 
 ## 安全与证书
 

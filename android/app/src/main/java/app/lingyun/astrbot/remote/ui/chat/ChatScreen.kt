@@ -68,6 +68,12 @@ fun ChatScreen(
     var configPicking by remember { mutableStateOf(false) }
     // 草稿留在本地：每敲一个字都写 ViewModel 会让整页（含消息列表）重组。
     var draft by rememberSaveable { mutableStateOf("") }
+    // 工作台 chat.fill 的命令经 VM 转成 pendingFill，回到聊天页时再并进本地草稿。
+    LaunchedEffect(state.pendingFill) {
+        val fill = state.pendingFill ?: return@LaunchedEffect
+        draft = if (draft.isBlank()) fill else draft + fill
+        viewModel.consumeFill()
+    }
     var renaming by remember { mutableStateOf<app.lingyun.astrbot.remote.core.api.ChatSession?>(null) }
     var deleting by remember { mutableStateOf<app.lingyun.astrbot.remote.core.api.ChatSession?>(null) }
     val context = LocalContext.current

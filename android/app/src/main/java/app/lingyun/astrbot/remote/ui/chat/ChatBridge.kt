@@ -20,11 +20,25 @@ class ChatBridge @Inject constructor() {
     private val _commands = MutableSharedFlow<Command>(extraBufferCapacity = 8)
     val commands: SharedFlow<Command> = _commands
 
-    fun fill(text: String) {
-        _commands.tryEmit(Command.Fill(text))
+    @Volatile
+    private var activeSessionId: String? = null
+
+    @Volatile
+    private var sending: Boolean = false
+
+    /** ChatViewModel 同步过来的当前状态，工作台在投递命令前用它判断能不能发。 */
+    val sessionId: String?
+        get() = activeSessionId
+
+    val canSend: Boolean
+        get() = activeSessionId != null && !sending
+
+    fun updateState(sessionId: String?, sending: Boolean) {
+        activeSessionId = sessionId
+        this.sending = sending
     }
 
-    fun send(text: String) {
-        _commands.tryEmit(Command.Send(text))
-    }
+    fun fill(text: String): Boolean = _commands.tryEmit(Command.Fill(text))
+
+    fun send(text: String): Boolean = _commands.tryEmit(Command.Send(text))
 }

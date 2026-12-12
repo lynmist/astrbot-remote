@@ -52,14 +52,28 @@ class NotifyPrefs(private val store: StringStore) {
         }.toMap()
 
     suspend fun setChatSeen(seen: Map<String, String>) {
+        mutex.withLock { writeChatSeen(seen) }
+    }
+
+    /** 聊天页打开/刷新时把已经看到的会话合并进基线；只覆盖传入的 id。 */
+    suspend fun mergeChatSeen(entries: Map<String, String>) {
+        if (entries.isEmpty()) return
         mutex.withLock {
-            store.put(
-                KEY_CHAT_SEEN,
-                seen.entries
-                    .sortedBy { it.key }
-                    .joinToString("\n") { (id, updatedAt) -> "$id@$updatedAt" },
-            )
+            val merged = chatSeen().toMutableMap()
+            entries.forEach { (id, updatedAt) ->
+                if (id.isNotBlank() && updatedAt.isNotBlank()) merged[id] = updatedAt
+            }
+            writeChatSeen(merged)
         }
+    }
+
+    private suspend fun writeChatSeen(seen: Map<String, String>) {
+        store.put(
+            KEY_CHAT_SEEN,
+            seen.entries
+                .sortedBy { it.key }
+                .joinToString("\n") { (id, updatedAt) -> "$id@$updatedAt" },
+        )
     }
 
     private suspend fun lines(key: String): Set<String> =

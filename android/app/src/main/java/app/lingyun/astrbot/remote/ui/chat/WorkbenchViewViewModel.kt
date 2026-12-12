@@ -48,7 +48,7 @@ class WorkbenchViewViewModel @Inject constructor(
                     pluginId = entry.plugin.name.ifBlank { pluginName },
                     pluginTitle = entry.plugin.title,
                     viewName = entry.page.name.ifBlank { viewName },
-                    viewTitle = entry.page.title.ifBlank { entry.page.name.ifBlank { viewName } },
+                    viewTitle = entry.page.displayTitleLocalized(entry.plugin.i18n),
                     contentPath = contentPath,
                     baseUrl = session.baseUrl,
                     headers = session.headers,
@@ -65,7 +65,11 @@ class WorkbenchViewViewModel @Inject constructor(
                         current.copy(loading = false, page = page, error = null, revision = current.revision + 1)
                     },
                     onFailure = { failure ->
-                        current.copy(loading = false, error = failure.displayMessage("读取工作台页面失败"))
+                        current.copy(
+                            loading = false,
+                            page = null,
+                            error = failure.displayMessage("读取工作台页面失败"),
+                        )
                     },
                 )
             }

@@ -47,6 +47,9 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.viewinterop.AndroidView
 import app.lingyun.astrbot.remote.core.api.pathSegment
 import app.lingyun.astrbot.remote.core.api.pluginBridgeSdkUrl
@@ -191,10 +194,23 @@ internal fun PluginPageWebView(
             }
         }
         onDispose {
-            bridge.cancelAll()
+            bridge.dispose()
             webView.stopLoading()
             webView.destroy()
         }
+    }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_STOP -> bridge.pauseBackground()
+                Lifecycle.Event.ON_START -> bridge.resumePolling()
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     LaunchedEffect(contextJson) {
@@ -377,6 +393,23 @@ internal class PluginPageBridge(
     private var polling = false
     private var pollThread: Thread? = null
 
+    @Volatile
+    private var disposed = false
+
+    /** 页面销毁后不再往 WebView 里 eval，避免往已 destroy 的 WebView 发脚本。 */
+    fun dispose() {
+        disposed = true
+        cancelAll()
+    }
+
+    fun pauseBackground() {
+        polling = false
+    }
+
+    fun resumePolling() {
+        startSnapshotPolling()
+    }
+
     @JavascriptInterface
     fun request(method: String, endpoint: String, payload: String): String = try {
         val resolved = session.baseUrl.resolve(pluginExtensionPath(session.pluginId, endpoint))
@@ -507,7 +540,7 @@ internal class PluginPageBridge(
         polling = true
         pollThread = Thread {
             var waited = 0
-            while (polling) {
+            while (polling && !disposed) {
                 try {
                     Thread.sleep(1_000)
                 } catch (_: InterruptedException) {
@@ -584,7 +617,10 @@ internal class PluginPageBridge(
     }
 
     private fun evaluate(script: String) {
-        webView.post { webView.evaluateJavascript(script, null) }
+        if (disposed) return
+        webView.post {
+            if (!disposed) webView.evaluateJavascript(script, null)
+        }
     }
 
     /** 插件页的下载：原生拉取字节后写进系统下载目录，返回文件名给页面。 */
@@ -695,25 +731,41 @@ internal class PluginPageBridge(
     @JavascriptInterface
     fun chat(mode: String, text: String, requestedSessionId: String): String {
         val bridge = chatBridge ?: return errorJson("UNSUPPORTED_CAPABILITY: chat")
-        val currentSessionId = session.sessionId.orEmpty()
-        if (currentSessionId != requestedSessionId) {
+        val pageSession = session.sessionId.orEmpty()
+        if (pageSession != requestedSessionId) {
             return errorJson("当前会话已切换，请刷新工作台页面")
         }
         if (text.isBlank()) return errorJson("输入不能为空")
         if (text.length > 100_000) return errorJson("输入太长")
-        when (mode) {
+        if (bridge.sessionId.orEmpty() != pageSession) {
+            return errorJson("当前会话已切换，请刷新工作台页面")
+        }
+        val accepted = when (mode) {
             "fill" -> bridge.fill(text)
-            "send" -> bridge.send(text)
+            "send" -> {
+                if (!bridge.canSend) {
+                    return errorJson(
+                        if (bridge.sessionId == null) "先打开一个聊天会话" else "正在生成回复，稍后再发",
+                    )
+                }
+                bridge.send(text)
+            }
             else -> return errorJson("未知的聊天操作")
         }
-        return okJson(buildJsonObject { put("sessionId", sessionIdJson(session)) })
+        if (!accepted) return errorJson("聊天页还没准备好，请返回聊天页再试")
+        return okJson(
+            buildJsonObject {
+                put("sessionId", bridge.sessionId?.let { JsonPrimitive(it) } ?: JsonNull)
+            },
+        )
     }
 
     private fun startSnapshotRefresh(viewId: String, interactionId: String) {
         Thread {
             try {
                 awaitActionResult(viewId, interactionId)
-                fetchSnapshot(viewId)?.let { snapshot -> pushSnapshot(snapshot) }
+                val snapshot = fetchSnapshot(viewId) ?: return@Thread
+                if (!disposed) pushSnapshot(snapshot)
             } catch (_: Exception) {
                 // 动作可能只更新了服务端状态，拿不到快照就保持旧快照，页面还能继续操作。
             }
