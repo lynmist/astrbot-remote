@@ -85,7 +85,7 @@ CI 在 assemble 之前先跑这段，失败时把测试报告作为 artifact 上
 - M5 系统页（完成，管理页 10–20：日志 + 实时 tail + 导出 ZIP + TRACE 开关、定时任务、API Key、备份导出/下载/预检查/导入/上传、对话记录（含 JSONL 导出）、系统配置、配置档内容与路由、命令、调用链、会话规则/分组、知识库；更新暂不做）
 - M6 插件页面（完成，真机未验证：插件详情列 `target=plugin_page` 的视图、WebView 加载带路径令牌的 `content_path`、自建 bridge 宿主支持 `api:get` / `api:post` / SSE / 文件上传下载、聊天交互卡片内嵌/全屏并执行动作（快照 15 秒轮询）、工作台 launcher 与 `chat.fill`/`chat.send`、主题/深浅色跟随 App 主题并按 AstrBot 的 `theme` query + bridge context 传递、证书指纹校验与失败重试）
 - M6 通知（完成，真机未验证：关于页「后台通知」开关，Android 13+ 请求 `POST_NOTIFICATIONS`，WorkManager 最短 15 分钟轮询 `/cron/jobs`、`/backups/tasks/{id}` 与 `/chat/sessions`，启动时补排；备份前台也提醒，聊天前台跳过且不推进基线；更新等其它长任务未接）
-- M6 其余：正式签名与发布（配置与 workflow 已就绪：`generate-keystore` 生成 keystore、`release` 在 tag 时签名并发 Release；还差生成 keystore、加 4 个 Secrets、打首个 tag）
+- M6 其余：正式签名与发布（`release` workflow 与签名配置已就绪；keystore 需在本地/私有环境用 keytool 生成，**不要**放进公开仓库的 Actions artifact）
 
 ## 许可
 

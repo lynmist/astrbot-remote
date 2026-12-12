@@ -11,7 +11,7 @@
 | M5 系统页 | 完成（可选深水区除外） | 管理页 10–20 全部可用；会话 overrides 编辑器、知识库检索/分块、备份分片、runtime/T2I/Agent 配置未接；**更新按要求不做** |
 | M6 插件页面 | 完成（真机未验证） | 插件详情列独立视图，WebView 加载路径令牌页面，自建 bridge 宿主支持 `api:get` / `api:post` / SSE / 文件上传下载，证书指纹校验；主题/深浅色按 AstrBot 的 `theme` query + bridge context 传递，且跟随 App 的手动主题；聊天交互卡片可内嵌（固定高度）或全屏打开并执行 `view.action`，快照 15 秒轮询；工作台 launcher + `chat.fill`/`chat.send` 已接 |
 | M6 通知 | 完成（真机未验证） | 定时任务失败、备份导出/导入完成、会话新消息的本地通知：关于页开关 + `POST_NOTIFICATIONS`，WorkManager 最短 15 分钟轮询，启动时补排；定时任务按 `job_id@last_run_at` 去重，备份按 `profile_id|task_id`，聊天前台跳过且不推进基线；更新等其它长任务未接 |
-| 发布 | 工具就绪 | `generate-keystore` + `release` workflow、`build.gradle.kts` 正式签名配置和 `docs/release.md` 已就绪；还差生成 keystore、加 4 个 GitHub Secrets、打首个 tag。未配置前 CI release APK 仍用 debug keystore 签名 |
+| 发布 | 工具就绪 | `release` workflow、`build.gradle.kts` 正式签名配置和 `docs/release.md` 已就绪；还差本地生成 keystore、加 4 个 GitHub Secrets、打首个 tag。未配置前 CI release APK 仍用 debug keystore 签名 |
 
 ## M4：聊天页还没接
 
