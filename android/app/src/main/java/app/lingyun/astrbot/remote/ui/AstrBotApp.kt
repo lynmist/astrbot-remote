@@ -55,6 +55,8 @@ import app.lingyun.astrbot.remote.ui.apikeys.ApiKeysScreen
 import app.lingyun.astrbot.remote.ui.backups.BackupsScreen
 import app.lingyun.astrbot.remote.ui.chat.ChatScreen
 import app.lingyun.astrbot.remote.ui.chat.ChatViewScreen
+import app.lingyun.astrbot.remote.ui.chat.WorkbenchScreen
+import app.lingyun.astrbot.remote.ui.chat.WorkbenchViewScreen
 import app.lingyun.astrbot.remote.ui.commands.CommandsScreen
 import app.lingyun.astrbot.remote.ui.connections.ConnectionEditorScreen
 import app.lingyun.astrbot.remote.ui.connections.ConnectionsScreen
@@ -141,6 +143,56 @@ fun AstrBotApp(
                     onOpenView = { viewId ->
                         nav.navigate("chat-view?id=${Uri.encode(viewId)}")
                     },
+                    onOpenWorkbench = { sessionId ->
+                        nav.navigate("workbench?session=${Uri.encode(sessionId)}")
+                    },
+                )
+            }
+            composable(
+                route = "workbench?session={session}",
+                arguments = listOf(
+                    navArgument("session") {
+                        type = NavType.StringType
+                        nullable = true
+                        defaultValue = ""
+                    },
+                ),
+            ) { entry ->
+                val sessionId = entry.arguments?.getString("session").orEmpty()
+                WorkbenchScreen(
+                    sessionId = sessionId,
+                    onOpenView = { pluginName, viewName ->
+                        nav.navigate(
+                            "workbench-view?plugin=${Uri.encode(pluginName)}" +
+                                "&view=${Uri.encode(viewName)}&session=${Uri.encode(sessionId)}",
+                        )
+                    },
+                )
+            }
+            composable(
+                route = "workbench-view?plugin={plugin}&view={view}&session={session}",
+                arguments = listOf(
+                    navArgument("plugin") {
+                        type = NavType.StringType
+                        nullable = true
+                        defaultValue = ""
+                    },
+                    navArgument("view") {
+                        type = NavType.StringType
+                        nullable = true
+                        defaultValue = ""
+                    },
+                    navArgument("session") {
+                        type = NavType.StringType
+                        nullable = true
+                        defaultValue = ""
+                    },
+                ),
+            ) { entry ->
+                WorkbenchViewScreen(
+                    pluginName = entry.arguments?.getString("plugin").orEmpty(),
+                    viewName = entry.arguments?.getString("view").orEmpty(),
+                    sessionId = entry.arguments?.getString("session").orEmpty(),
                 )
             }
             composable(

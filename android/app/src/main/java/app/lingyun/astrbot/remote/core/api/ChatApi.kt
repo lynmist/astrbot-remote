@@ -1,6 +1,7 @@
 package app.lingyun.astrbot.remote.core.api
 
 import app.lingyun.astrbot.remote.core.net.AstrClient
+import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -24,6 +25,12 @@ interface ChatEndpoints {
 
     /** 交互卡片：HTML、令牌基址、上下文与当前快照；动作走 `POST /chat/views/{id}/actions`。 */
     suspend fun chatView(viewId: String): ChatViewPayload
+
+    /** 常驻工作台的插件页面列表（`target=chat_workbench_with_launcher`）。 */
+    suspend fun workbenchViews(): List<WorkbenchView>
+
+    /** 工作台页面入口配置：`content_path` + 插件上下文。 */
+    suspend fun workbenchView(pluginName: String, viewName: String): WorkbenchViewEntry
 
     /** 已配置的平台适配器 id；离线也算，真正发送时服务端才校验是否在跑。 */
     suspend fun imBots(): List<String>
@@ -84,6 +91,18 @@ internal class ChatApi(private val client: AstrClient) : ChatEndpoints {
     override suspend fun chatView(viewId: String): ChatViewPayload = client.get(
         path = "api/v1/chat/views/${pathSegment(viewId)}",
         serializer = ChatViewPayload.serializer(),
+        scope = "chat",
+    )
+
+    override suspend fun workbenchViews(): List<WorkbenchView> = client.get(
+        path = "api/v1/chat/workbench/views",
+        serializer = ListSerializer(WorkbenchView.serializer()),
+        scope = "chat",
+    )
+
+    override suspend fun workbenchView(pluginName: String, viewName: String): WorkbenchViewEntry = client.get(
+        path = "api/v1/chat/workbench/views/${pathSegment(pluginName)}/${pathSegment(viewName)}",
+        serializer = WorkbenchViewEntry.serializer(),
         scope = "chat",
     )
 

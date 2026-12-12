@@ -43,6 +43,52 @@ data class ChatMessage(
 )
 
 /**
+ * `GET /chat/workbench/views/{plugin}/{view}`：常驻工作台的入口配置。
+ * 页面还是走带路径令牌的 `content_path`；`target` 是 `chat_workbench_with_launcher`。
+ */
+@Serializable
+data class WorkbenchViewEntry(
+    val page: WorkbenchPage = WorkbenchPage(),
+    val plugin: WorkbenchPlugin = WorkbenchPlugin(),
+)
+
+@Serializable
+data class WorkbenchPage(
+    val name: String = "",
+    val title: String = "",
+    val description: String = "",
+    val target: String = "",
+    @SerialName("content_path") val contentPath: String? = null,
+    @SerialName("i18n_key") val i18nKey: String? = null,
+)
+
+@Serializable
+data class WorkbenchPlugin(
+    val name: String = "",
+    @SerialName("display_name") val displayName: String? = null,
+    val activated: Boolean = false,
+    val i18n: JsonObject? = null,
+) {
+    val title: String get() = displayName?.takeIf { it.isNotBlank() } ?: name
+}
+
+/** `GET /chat/workbench/views` 的单项；列表接口不带 `content_path`，打开时再取。 */
+@Serializable
+data class WorkbenchView(
+    val name: String = "",
+    val title: String = "",
+    val description: String = "",
+    val target: String = "",
+    @SerialName("i18n_key") val i18nKey: String? = null,
+    @SerialName("plugin_name") val pluginName: String = "",
+    @SerialName("display_name") val displayName: String? = null,
+    val i18n: JsonObject? = null,
+) {
+    val displayTitle: String get() = title.ifBlank { name }
+    val pluginTitle: String get() = displayName?.takeIf { it.isNotBlank() } ?: pluginName
+}
+
+/**
  * `GET /chat/views/{view_id}`：交互卡片。`html` 是视图源文件，`base_url` 是带路径令牌的基址
  * （相对资源沿它解析），`data` / `revision` 是快照，`context` 是插件名、标题与 i18n。
  */

@@ -41,6 +41,8 @@ data class PluginPageSession(
     val viewData: JsonElement? = null,
     val viewRevision: Int? = null,
     val i18n: JsonObject? = null,
+    /** 工作台页面需要知道当前聊天会话；独立页/卡片为 null。 */
+    val sessionId: String? = null,
 )
 
 @HiltViewModel

@@ -55,6 +55,7 @@ import app.lingyun.astrbot.remote.core.api.pluginViewUrl
 import app.lingyun.astrbot.remote.core.net.AstrClient
 import app.lingyun.astrbot.remote.core.net.PinnedTls
 import app.lingyun.astrbot.remote.core.net.downloadFileName
+import app.lingyun.astrbot.remote.ui.chat.ChatBridge
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -91,6 +92,7 @@ internal fun PluginPageWebView(
     dark: Boolean,
     revision: Int = 0,
     modifier: Modifier = Modifier,
+    chatBridge: ChatBridge? = null,
 ) {
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
@@ -118,7 +120,9 @@ internal fun PluginPageWebView(
         }
     }
 
-    val bridge = remember { PluginPageBridge(session, webView, context.applicationContext) }
+    val bridge = remember {
+        PluginPageBridge(session, webView, context.applicationContext, chatBridge)
+    }
 
     DisposableEffect(webView) {
         webView.addJavascriptInterface(bridge, BRIDGE_NAME)
@@ -306,7 +310,7 @@ private fun pluginViewContext(
         put("pageTitle", session.viewTitle)
         put("locale", "zh-CN")
         put("target", session.target)
-        put("sessionId", JsonNull)
+        put("sessionId", session.sessionId ?: JsonNull)
         put("isDark", dark)
         put("themeColors", theme)
         session.i18n?.let { i18n -> put("i18n", i18n) }
@@ -351,6 +355,7 @@ internal class PluginPageBridge(
     private val session: PluginPageSession,
     private val webView: WebView,
     private val appContext: Context,
+    private val chatBridge: ChatBridge?,
 ) {
 
     private val sseSubscriptions = java.util.concurrent.ConcurrentHashMap<String, okhttp3.Call>()
@@ -645,6 +650,24 @@ internal class PluginPageBridge(
         }
     }
 
+    /** 工作台页面的 `chat:fill` / `chat:send`：命令交给聊天页，返回当前会话 id。 */
+    @JavascriptInterface
+    fun chat(mode: String, text: String, requestedSessionId: String): String {
+        val bridge = chatBridge ?: return errorJson("UNSUPPORTED_CAPABILITY: chat")
+        val currentSessionId = session.sessionId.orEmpty()
+        if (currentSessionId != requestedSessionId) {
+            return errorJson("当前会话已切换，请刷新工作台页面")
+        }
+        if (text.isBlank()) return errorJson("输入不能为空")
+        if (text.length > 100_000) return errorJson("输入太长")
+        when (mode) {
+            "fill" -> bridge.fill(text)
+            "send" -> bridge.send(text)
+            else -> return errorJson("未知的聊天操作")
+        }
+        return okJson(buildJsonObject { put("sessionId", session.sessionId ?: JsonNull) })
+    }
+
     private fun startSnapshotRefresh(viewId: String, interactionId: String) {
         Thread {
             try {
@@ -892,6 +915,16 @@ private val HOST_JS: String = """
         var raw = window.AstrBotHost.viewAction(JSON.stringify(data.input || {}));
         var parsed = JSON.parse(raw);
         respond(requestId, !!parsed.ok, parsed.ok ? undefined : parsed.error);
+        return;
+      }
+      if (data.action === "chat:fill" || data.action === "chat:send") {
+        var raw = window.AstrBotHost.chat(
+          data.action === "chat:fill" ? "fill" : "send",
+          String(data.text || ""),
+          String(data.sessionId || "")
+        );
+        var parsed = JSON.parse(raw);
+        respond(requestId, !!parsed.ok, parsed.ok ? parsed.data : parsed.error);
         return;
       }
       respond(requestId, false, "UNSUPPORTED_CAPABILITY: " + String(data.action || ""));

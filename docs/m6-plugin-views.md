@@ -71,6 +71,16 @@ App 不重载 WebView，而是调用宿主脚本的 `__astrbotPushContext` 推�
 - `shouldOverrideUrlLoading`：同 host 留在 WebView，外链交给系统浏览器；`file://` / `content://` 不加载。
 - WebView 关掉了文件访问与 content 访问，只开 JS 与 DOM storage。
 
+## 常驻工作台（初步）
+
+聊天页右上角「插件」进入工作台 launcher：
+
+- `GET /chat/workbench/views` 列出所有 `target=chat_workbench_with_launcher` 的插件视图（插件名、标题、描述）。
+- 点开走 `GET /chat/workbench/views/{plugin}/{view}` 拿 `content_path` + 插件上下文，加载方式和独立插件页一样（路径令牌 + bridge SDK）。
+- context 里 `target=chat_workbench_with_launcher`、`sessionId` 是打开时的聊天会话 id；页面可以用 `chat.fill(text)` / `chat.send(text)`。
+- App 用 App 级 `ChatBridge`（`SharedFlow`）把工作台页面的命令送回聊天 ViewModel：`fill` 写草稿，`send` 写草稿并立即发送；返回 `{sessionId}`。会话 id 不匹配时会返回错误，避免把消息发到别的会话。
+- 工作台页面同样支持 api/SSE/上传下载；`view.action` 不适用于工作台（没有卡片快照）。
+
 ## 交互卡片（初步）
 
 聊天消息 `content.message[]` 里的 `{type:"view", id}` 现在会直接在消息里内嵌一张 260dp 高的卡片
@@ -87,7 +97,7 @@ App 不重载 WebView，而是调用宿主脚本的 `__astrbotPushContext` 推�
 
 限制：卡片固定 260dp 高、内部滚动，不做 WebView 自适应高度；每个可见卡片会有一个 WebView，
 长会话里大量卡片可能偏重，所以另留「全屏」入口。聊天 SSE 的实时快照还没接（只有动作后主动刷新）。
-这几点在 `docs/m4-gaps.md` 里也记着。
+这几点在 `docs/m4-gaps.md` 里也记着；工作台页面也复用同一套 WebView 宿主，命令走 `ChatBridge`。
 
 ## 已知限制 / 下一步
 

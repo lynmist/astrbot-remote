@@ -27,6 +27,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -47,6 +48,7 @@ internal const val CHAT_DEFAULT_CONFIG_ID = "default"
 class ChatViewModel @Inject constructor(
     store: ProfileStore,
     http: OkHttpClient,
+    private val chatBridge: ChatBridge,
 ) : ConnectionAwareViewModel(store, http) {
 
     /** Compose 需要它稳定，流式刷新时才不会把已有消息整列重绘。 */
@@ -105,6 +107,20 @@ class ChatViewModel @Inject constructor(
 
     private val _stream = MutableStateFlow(StreamState())
     val stream: StateFlow<StreamState> = _stream
+
+    init {
+        viewModelScope.launch {
+            chatBridge.commands.collect { command ->
+                when (command) {
+                    is ChatBridge.Command.Fill -> _state.update { it.copy(draft = command.text) }
+                    is ChatBridge.Command.Send -> {
+                        _state.update { it.copy(draft = command.text) }
+                        send()
+                    }
+                }
+            }
+        }
+    }
 
     /** 消息内嵌的交互卡片：同一个 view id 只拉一次，滚动回来直接用缓存。 */
     private val viewPages = mutableMapOf<String, PluginPageSession>()

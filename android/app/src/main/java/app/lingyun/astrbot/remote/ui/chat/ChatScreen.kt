@@ -59,6 +59,7 @@ import kotlinx.coroutines.launch
 fun ChatScreen(
     onOpenConnections: () -> Unit,
     onOpenView: (String) -> Unit,
+    onOpenWorkbench: (String) -> Unit,
     viewModel: ChatViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -105,6 +106,9 @@ fun ChatScreen(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("聊天", style = MaterialTheme.typography.headlineLarge, color = colors.onBackground)
                 Spacer(Modifier.weight(1f))
+                TextButton(onClick = { onOpenWorkbench(state.activeSession?.id.orEmpty()) }) {
+                    Text("插件", fontSize = 12.sp)
+                }
                 TextButton(onClick = { picking = true }, enabled = state.sessions.isNotEmpty()) {
                     Text("切换", fontSize = 12.sp)
                 }
