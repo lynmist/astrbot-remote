@@ -61,6 +61,7 @@ import okhttp3.HttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import java.io.IOException
 
 /**
  * 插件独立页面的 WebView 宿主。
@@ -104,8 +105,10 @@ internal fun PluginPageWebView(
         }
     }
 
+    val bridge = remember { PluginPageBridge(session, webView) }
+
     DisposableEffect(webView) {
-        webView.addJavascriptInterface(PluginPageBridge(session), BRIDGE_NAME)
+        webView.addJavascriptInterface(bridge, BRIDGE_NAME)
         webView.webChromeClient = object : WebChromeClient() {
             override fun onProgressChanged(view: WebView, newProgress: Int) {
                 progress = newProgress.toFloat()
@@ -113,6 +116,7 @@ internal fun PluginPageWebView(
         }
         webView.webViewClient = object : WebViewClient() {
             override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
+                bridge.cancelAll()
                 progress = 0f
                 error = null
             }
@@ -169,6 +173,7 @@ internal fun PluginPageWebView(
             }
         }
         onDispose {
+            bridge.cancelAll()
             webView.stopLoading()
             webView.destroy()
         }
@@ -295,7 +300,18 @@ private fun Color.css(): String = "#%06X".format(toArgb() and 0xFFFFFF)
  * 页面里的 bridge 通过 `AstrBotHost.request` 调插件 Web API。
  * 只允许走 `/plugins/extensions/{plugin}/`，复用当前连接的凭据与 pinned client。
  */
-internal class PluginPageBridge(private val session: PluginPageSession) {
+internal class PluginPageBridge(
+    private val session: PluginPageSession,
+    private val webView: WebView,
+) {
+
+    private val sseSubscriptions = java.util.concurrent.ConcurrentHashMap<String, okhttp3.Call>()
+    private val sseHttp by lazy {
+        session.http.newBuilder()
+            .readTimeout(0, java.util.concurrent.TimeUnit.MILLISECONDS)
+            .callTimeout(0, java.util.concurrent.TimeUnit.MILLISECONDS)
+            .build()
+    }
 
     @JavascriptInterface
     fun request(method: String, endpoint: String, payload: String): String = try {
@@ -333,6 +349,129 @@ internal class PluginPageBridge(private val session: PluginPageSession) {
         }
     } catch (error: Exception) {
         errorJson(error.message ?: "插件接口请求失败")
+    }
+
+    /** 插件页的 SSE：开一条带凭据的流，逐条推给页面；页面取消时断开。 */
+    @JavascriptInterface
+    fun subscribeSse(subscriptionId: String, endpoint: String, params: String): String {
+        if (subscriptionId.isBlank()) return errorJson("缺少 SSE 订阅 id")
+        unsubscribeSse(subscriptionId)
+        val url = try {
+            resolveEndpoint(endpoint, params)
+        } catch (error: Exception) {
+            return errorJson(error.message ?: "插件 SSE 地址不合法")
+        }
+        val request = Request.Builder()
+            .url(url)
+            .header("Accept", "text/event-stream")
+            .apply { session.headers.forEach { (name, value) -> header(name, value) } }
+            .get()
+            .build()
+        val call = sseHttp.newCall(request)
+        sseSubscriptions[subscriptionId] = call
+        call.enqueue(object : okhttp3.Callback {
+            override fun onFailure(call: okhttp3.Call, e: IOException) {
+                if (sseSubscriptions.remove(subscriptionId) != null) postSseState(subscriptionId, "error")
+            }
+
+            override fun onResponse(call: okhttp3.Call, response: okhttp3.Response) {
+                if (!response.isSuccessful) {
+                    response.close()
+                    if (sseSubscriptions.remove(subscriptionId) != null) postSseState(subscriptionId, "error")
+                    return
+                }
+                val body = response.body
+                if (body == null) {
+                    response.close()
+                    if (sseSubscriptions.remove(subscriptionId) != null) postSseState(subscriptionId, "error")
+                    return
+                }
+                var failed = false
+                try {
+                    body.source().use { source -> readSse(call, subscriptionId, source) }
+                } catch (error: IOException) {
+                    failed = true
+                } finally {
+                    if (sseSubscriptions.remove(subscriptionId) != null) {
+                        postSseState(subscriptionId, if (failed) "error" else "closed")
+                    }
+                }
+            }
+        })
+        return okJson(null)
+    }
+
+    @JavascriptInterface
+    fun unsubscribeSse(subscriptionId: String): String {
+        sseSubscriptions.remove(subscriptionId)?.cancel()
+        return okJson(null)
+    }
+
+    /** 页面跳转/销毁时清掉所有流，别让 OkHttp 线程一直挂着。 */
+    fun cancelAll() {
+        val calls = sseSubscriptions.values.toList()
+        sseSubscriptions.clear()
+        calls.forEach { call -> call.cancel() }
+    }
+
+    private fun resolveEndpoint(endpoint: String, params: String): HttpUrl {
+        val resolved = session.baseUrl.resolve(pluginExtensionPath(session.pluginId, endpoint))
+            ?: throw IllegalArgumentException("插件接口地址无效")
+        val builder = resolved.newBuilder()
+        addQueryParameters(builder, params)
+        return builder.build()
+    }
+
+    private fun readSse(call: okhttp3.Call, subscriptionId: String, source: okio.BufferedSource) {
+        var eventType = "message"
+        var lastEventId = ""
+        val data = StringBuilder()
+        var hasData = false
+        while (!call.isCanceled()) {
+            if (source.exhausted()) break
+            val line = source.readUtf8Line() ?: break
+            if (line.isEmpty()) {
+                if (hasData) postSseMessage(subscriptionId, data.toString(), eventType, lastEventId)
+                eventType = "message"
+                data.setLength(0)
+                hasData = false
+                continue
+            }
+            if (line.startsWith(":")) continue
+            val colon = line.indexOf(':')
+            val field = if (colon < 0) line else line.substring(0, colon)
+            var value = if (colon < 0) "" else line.substring(colon + 1)
+            if (value.startsWith(" ")) value = value.substring(1)
+            when (field) {
+                "event" -> eventType = value.ifEmpty { "message" }
+                "data" -> {
+                    if (hasData) data.append('\n')
+                    data.append(value)
+                    hasData = true
+                }
+                "id" -> if (!value.contains('\u0000')) lastEventId = value
+            }
+        }
+        if (hasData) postSseMessage(subscriptionId, data.toString(), eventType, lastEventId)
+    }
+
+    private fun postSseMessage(subscriptionId: String, data: String, eventType: String, lastEventId: String) {
+        evaluate(
+            "window.__astrbotSseMessage && window.__astrbotSseMessage(" +
+                "${JsonPrimitive(subscriptionId)}, ${JsonPrimitive(data)}, " +
+                "${JsonPrimitive(eventType)}, ${JsonPrimitive(lastEventId)})",
+        )
+    }
+
+    private fun postSseState(subscriptionId: String, state: String) {
+        evaluate(
+            "window.__astrbotSseState && window.__astrbotSseState(" +
+                "${JsonPrimitive(subscriptionId)}, ${JsonPrimitive(state)})",
+        )
+    }
+
+    private fun evaluate(script: String) {
+        webView.post { webView.evaluateJavascript(script, null) }
     }
 
     private fun addQueryParameters(builder: HttpUrl.Builder, payload: String) {
@@ -390,6 +529,12 @@ private val HOST_JS: String = """
     if (ok) { message.data = value; } else { message.error = value; }
     post(message);
   }
+  window.__astrbotSseMessage = function (subscriptionId, data, eventType, lastEventId) {
+    post({ kind: "sse_message", subscriptionId: subscriptionId, data: data, eventType: eventType, lastEventId: lastEventId });
+  };
+  window.__astrbotSseState = function (subscriptionId, state) {
+    post({ kind: "sse_state", subscriptionId: subscriptionId, state: state });
+  };
   window.addEventListener("message", function (event) {
     if (event.source !== window) { return; }
     var data = event.data;
@@ -410,6 +555,25 @@ private val HOST_JS: String = """
         );
         var parsed = JSON.parse(raw);
         respond(requestId, !!parsed.ok, parsed.ok ? parsed.data : parsed.error);
+        return;
+      }
+      if (data.action === "sse:subscribe") {
+        var subscriptionId = String(data.subscriptionId || "");
+        var sseRaw = window.AstrBotHost.subscribeSse(
+          subscriptionId,
+          String(data.endpoint || ""),
+          JSON.stringify(data.params || {})
+        );
+        var sse = JSON.parse(sseRaw);
+        respond(requestId, !!sse.ok, sse.ok ? { subscriptionId: subscriptionId } : sse.error);
+        if (sse.ok) {
+          post({ kind: "sse_state", subscriptionId: subscriptionId, state: "open" });
+        }
+        return;
+      }
+      if (data.action === "sse:unsubscribe") {
+        window.AstrBotHost.unsubscribeSse(String(data.subscriptionId || ""));
+        respond(requestId, true, { subscriptionId: data.subscriptionId });
         return;
       }
       respond(requestId, false, "UNSUPPORTED_CAPABILITY: " + String(data.action || ""));
