@@ -5,3 +5,8 @@ local.properties
 .idea/
 .kotlin/
 app/release/
+
+# 签名材料，永远不要提交
+keystore.properties
+*.jks
+*.p12
