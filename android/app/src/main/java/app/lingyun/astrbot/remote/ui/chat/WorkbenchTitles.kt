@@ -18,9 +18,11 @@ internal fun workbenchTitle(
     locale: String = "zh-CN",
 ): String {
     val key = i18nKey?.takeIf { it.isNotBlank() } ?: return fallback
+    // i18n_key 是 `views.<name>`，标题在它的 `.title` 下。
+    val path = "$key.title".split('.')
     for (candidate in listOf(locale, "zh-CN", "en-US").distinct()) {
         val root = i18n?.get(candidate) as? JsonObject ?: continue
-        val value = key.split('.').fold(root as JsonElement?) { current, part ->
+        val value = path.fold(root as JsonElement?) { current, part ->
             (current as? JsonObject)?.get(part)
         }
         val text = (value as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() }
